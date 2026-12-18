@@ -109,5 +109,13 @@ flutter build ipa --release --flavor prod -t lib/main_prod.dart \
   (REL-no-symbols-upload). Whether to add `--obfuscate`, and what it does and
   doesn't protect, is `flutter-security-audit`'s call; SEC-012 reports a
   release command without it.
+- From Flutter 3.50, an Android release build ignores engine flags (such as
+  `--dart-flags` or tracing flags) passed in Intent extras, for example with
+  `adb shell am start`. Passing them to a prebuilt release binary with
+  `flutter run --release --use-application-binary` is a fatal error. Pass
+  flags to `flutter build`, declare them in the manifest
+  (`io.flutter.embedding.android.DartFlags`), or trace and benchmark in
+  profile mode (the "Restrict Android engine flags in release mode" breaking
+  change on docs.flutter.dev).
 - Upload an **App Bundle** to Play, not APKs. Build APKs only for side-loading
   or other stores.

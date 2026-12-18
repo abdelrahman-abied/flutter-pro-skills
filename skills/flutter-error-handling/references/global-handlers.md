@@ -46,6 +46,8 @@ From the Flutter docs ("Handling errors in Flutter"):
 
 This is the docs' "handling all types of errors" shape. Even without a crash
 reporter, route both handlers into one logger, so release builds keep a trail.
+The sample imports `material.dart`. From Flutter 3.50 new projects import
+`package:material_ui/material_ui.dart` instead, so follow the project's import.
 
 ```dart
 import 'dart:ui';

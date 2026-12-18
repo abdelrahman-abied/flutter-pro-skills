@@ -1,0 +1,16 @@
+name: mui_app
+description: Flutter 3.50+ bloc fixture whose Material comes from the material_ui package.
+publish_to: none
+environment:
+  sdk: ^3.12.0
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  flutter_bloc: ^9.1.0
+  equatable: ^2.0.7
+  dio: ^5.8.0
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  bloc_test: ^10.0.0

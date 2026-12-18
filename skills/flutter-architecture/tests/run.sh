@@ -221,6 +221,37 @@ expect "$F: lib/config/ is the composition root" "$(q $F layer:config/dependenci
 expect "$F: ARCH-002 medium when the ui/ target declares no widget" "$(q $F sev:ARCH-002)" medium
 expect "$F: ARCH-003 low for value types under mvvm" "$(q $F sev:ARCH-003)" low
 
+# Flutter 3.47+: material.dart/cupertino.dart are deprecated for package:material_ui and package:cupertino_ui.
+# The same project with every package:flutter/{material,widgets}.dart import switched to material_ui must
+# report exactly the same findings (view model building widgets flagged, value-only not, views not).
+MUI="$TMP/material_ui"
+cp -R "$FIX/$F" "$MUI"
+find "$MUI/lib" -name '*.dart' | while read -r f; do
+  sed -e "s#package:flutter/material.dart#package:material_ui/material_ui.dart#" \
+      -e "s#package:flutter/widgets.dart#package:material_ui/material_ui.dart#" "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+done
+printf '  material_ui: ^1.14.0\n  cupertino_ui: ^1.1.8\n' >> "$MUI/pubspec.yaml"
+cat > "$MUI/lib/ui/home/view_models/picker_viewmodel.dart" <<'DART'
+import 'package:cupertino_ui/cupertino_ui.dart';
+
+class PickerViewModel extends ChangeNotifier {
+  Widget build() => const CupertinoPicker();
+}
+DART
+run_json material_ui "$MUI"
+fsig() { python3 -I -c 'import json,sys; print(" ".join(sorted("%s/%s/%s:%d" % (v["id"], v["severity"], v["file"], v["line"]) for v in json.load(open(sys.argv[1]))["violations"] if not v["file"].endswith("picker_viewmodel.dart"))))' "$TMP/$1.json"; }
+expect "material_ui: same findings as package:flutter/material.dart" "$(fsig material_ui)" "$(fsig $F)"
+expect "material_ui: a view model importing material_ui and building widgets is ARCH-009 medium" \
+  "$(q material_ui fsev:ARCH-009:dialog_viewmodel.dart)" medium
+expect "material_ui: value types only (DateTimeRange, ThemeMode) are not reported" \
+  "$(q material_ui fcount:ARCH-009:home_viewmodel.dart)" 0
+expect "material_ui: views importing material_ui are not ARCH-009" \
+  "$(q material_ui fcount:ARCH-009:home_screen_container.dart):$(q material_ui fcount:ARCH-009:booking_list.dart)" "0:0"
+expect "material_ui: a domain use case importing material_ui is ARCH-003" \
+  "$(q material_ui fsev:ARCH-003:share_booking_use_case.dart)" low
+expect "cupertino_ui: a view model importing cupertino_ui and building widgets is ARCH-009 medium" \
+  "$(q material_ui fsev:ARCH-009:picker_viewmodel.dart)" medium
+
 # K1: Provider app (Habo shapes) + FX-T router glue
 F=calib_provider_habo
 run_json $F "$FIX/$F"

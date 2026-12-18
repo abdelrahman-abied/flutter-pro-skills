@@ -104,6 +104,9 @@ domain layer exists · doesn't apply: `riverpod_annotation`/`riverpod` in
 **Problem.** A domain file imports `package:flutter/*`, an I/O package (`dio`,
 `http`, `sqflite`, `firebase_*`, `shared_preferences` …), or a state-management
 package (`flutter_riverpod`, `hooks_riverpod`, `flutter_bloc`, `provider`, `get`).
+`package:material_ui` and `package:cupertino_ui`, which replace `material.dart`
+and `cupertino.dart` from Flutter 3.50, are the same UI toolkit and don't
+belong in the domain either, and ARCH-003 reports them too.
 **Why.** The domain should run in a plain `dart test` and survive a change of
 UI toolkit, transport or state library.
 

@@ -14,13 +14,15 @@ pubspec.yaml and never runs pub, build_runner or the analyzer.
 
 `auto` runs the sibling checker (../flutter-architecture/scripts/arch_check.py
 --json) as a subprocess, then copies the project's conventions: layout, folder
-names (singular vs plural), the Screen/Page/View suffix, Impl/Remote naming and
-relative vs package imports. Without the checker it falls back to a built-in
+names (singular vs plural), the Screen/Page/View suffix, Impl/Remote naming,
+relative vs package imports and the Material import (package:material_ui on
+Flutter 3.50+ projects that use it, else package:flutter/material.dart). Without the checker it falls back to a built-in
 minimal classification and says so.
 
 Templates live in ../assets/templates/<group>/*.tmpl. Placeholders:
   {{feature}} snake_case   {{Feature}} UpperCamel   {{featureCamel}} lowerCamel
-  {{Entity}} entity class  {{package}} pubspec name  {{import:<key>}} the import
+  {{Entity}} entity class  {{package}} pubspec name  {{material}} the Material
+  library URI (package:material_ui when the project uses it)  {{import:<key>}} the import
   URI of another generated file   {{#flag}}...{{/flag}} / {{^flag}}...{{/flag}}
   optional sections (flags: clean, modern, privnamed, riverpod, and the injected
   client: dio or getconnect).
@@ -40,6 +42,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(HERE)
 TEMPLATES = os.path.join(SKILL, 'assets', 'templates')
 ARCH_CHECK = os.path.join(os.path.dirname(SKILL), 'flutter-architecture', 'scripts', 'arch_check.py')
+
+# Flutter 3.50 deprecates package:flutter/material.dart; new projects import the material_ui package.
+MATERIAL_LEGACY = 'package:flutter/material.dart'
+MATERIAL_UI = 'package:material_ui/material_ui.dart'
 
 PATTERNS = ('mvn', 'mvvm', 'bloc', 'cubit', 'getx', 'provider', 'riverpod')
 
@@ -306,6 +312,7 @@ class Conventions:
         self.impl_suffix = 'Impl'
         self.logic_suffix = 'Notifier'
         self.import_style = 'relative'
+        self.material_import = MATERIAL_LEGACY
         self.entity_suffix = None   # None = pattern default; True/False = inferred
         self.global_data = False    # getx get_cli: lib/app/data shared by modules
         self.notes = []             # (what, value, why)
@@ -316,7 +323,29 @@ def majority(counter, allowed=None):
     return (items[0][0], items[0][1], sum(v for _, v in items)) if items else (None, 0, 0)
 
 
-def infer_conventions(root, report, pattern, package):
+def infer_material_import(c, root, deps):
+    """package:material_ui (Flutter 3.50+, where package:flutter/material.dart is deprecated) when the
+    project depends on it or its lib/ files mostly import it; otherwise the classic Flutter import."""
+    mui_n = old_n = 0
+    for _, text in walk_lib(root):
+        for uri in re.findall(r'(?m)^\s*(?:import|export)\s+[\'"]([^\'"]+)[\'"]', text):
+            if uri.startswith('package:material_ui/'):
+                mui_n += 1
+            elif uri == MATERIAL_LEGACY:
+                old_n += 1
+    if 'material_ui' in deps:
+        c.material_import = MATERIAL_UI
+        c.notes.append(('material import', MATERIAL_UI, 'inferred: pubspec.yaml depends on material_ui'))
+    elif mui_n > old_n:
+        c.material_import = MATERIAL_UI
+        c.notes.append(('material import', MATERIAL_UI, 'inferred: %d material_ui vs %d flutter/material.dart '
+                        'imports in lib/' % (mui_n, old_n)))
+    elif old_n:
+        c.notes.append(('material import', MATERIAL_LEGACY, 'inferred: %d flutter/material.dart vs %d '
+                        'material_ui imports in lib/' % (old_n, mui_n)))
+
+
+def infer_conventions(root, report, pattern, package, deps=()):
     c = Conventions()
     prof = report.get('profile') or {}
     files = report.get('files') or []
@@ -472,6 +501,9 @@ def infer_conventions(root, report, pattern, package):
     if pkg_n or rel_n:
         c.notes.append(('imports', c.import_style, 'inferred: %d package vs %d relative own-package imports'
                         % (pkg_n, rel_n)))
+
+    # ---- material import (Flutter 3.50 moved Material to the material_ui package)
+    infer_material_import(c, root, deps)
     return c
 
 
@@ -547,6 +579,7 @@ class Plan:
         n['responseBody'] = 'body' if self.client == 'getconnect' else 'data'
         self.naming_style, self.naming_reason = naming
         n['logicProvider'] = provider_name(logic, self.naming_style == 'modern')
+        n['material'] = conv.material_import
         self.names = n
         self.flags = {'clean': clean, 'modern': self.naming_style == 'modern', 'privnamed': False,
                       'dio': self.client == 'dio', 'getconnect': self.client == 'getconnect',
@@ -770,7 +803,20 @@ def render(plan, entry):
         return names[name]
 
     text = _VAR_RE.sub(var, text)
+    if plan.names['material'] != MATERIAL_LEGACY:
+        text = sort_leading_package_imports(text)
     return text
+
+
+def sort_leading_package_imports(text):
+    """Keep the first block of package imports in directives_ordering order after the material
+    import moves from package:flutter/ to package:material_ui/."""
+    lines = text.split('\n')
+    i = 0
+    while i < len(lines) and lines[i].startswith("import 'package:"):
+        i += 1
+    lines[:i] = sorted(lines[:i])
+    return '\n'.join(lines)
 
 
 def outline(text, modern):
@@ -927,7 +973,7 @@ def main(argv=None):
             clean, clean_why = True, 'the project already uses domain/ + data/ (clean_architecture: true)'
         elif not clean:
             clean_why = 'off (pass --clean to add domain/ use cases)'
-        conv = infer_conventions(root, report, pattern, package)
+        conv = infer_conventions(root, report, pattern, package, deps)
         naming = riverpod_naming(root, pubspec_text) if pattern in ('mvn', 'riverpod') else ('modern', '')
         utils = find_mvvm_utils(root) if pattern == 'mvvm' else {}
         plan = build_plan(pattern, clean, conv, args.feature, args.entity, package, naming, utils)

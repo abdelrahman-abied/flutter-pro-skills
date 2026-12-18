@@ -264,6 +264,61 @@ grep -q 'OrdersNotifier({required this._ordersRepository});' "$d/lib/features/or
 check "SDK >= 3.12: private named parameter constructor" $?
 
 # --------------------------------------------------------------------------
+echo "-- material import (Flutter 3.50: package:material_ui replaces package:flutter/material.dart)"
+d=$(fresh mui_app mui)
+base=$(listing "$d")
+out=$(sc "$d" orders --write 2>&1)
+check "mui_app: auto --write exits 0" $? "$out"
+echo "$out" | grep -q '^  material import: package:material_ui/material_ui.dart (inferred: pubspec.yaml depends on material_ui)'
+check "mui_app: notes the material_ui inference from pubspec.yaml" $? "$out"
+got=$(listing "$d" | comm -13 <(echo "$base") -)
+[ "$got" = "$(cat "$EXP/mui_app-bloc.txt")" ]
+check "mui_app: generated file list matches expected/mui_app-bloc.txt" $? "$(diff <(echo "$got") "$EXP/mui_app-bloc.txt")"
+echo "$got" > "$TMP/mui.files"
+mui_imports() { # dir file-list -> one line per broken rule; empty means all hold
+  local f
+  for f in $(cat "$2"); do
+    grep -q "^import 'package:flutter/material.dart';" "$1/$f" && echo "legacy material import: $f"
+    # the leading package-import block stays in directives_ordering order
+    awk "/^import 'package:/ { print; next } { exit }" "$1/$f" > "$TMP/mui.block"
+    sort -c "$TMP/mui.block" 2>/dev/null || echo "unsorted package imports: $f"
+  done
+  [ "$(grep -l "^import 'package:material_ui/material_ui.dart';" $(sed "s|^|$1/|" "$2") | wc -l | tr -d ' ')" -ge 3 ] ||
+    echo "fewer than 3 files import material_ui"
+  for f in $(grep '^test/' "$2"); do
+    grep -q "^import 'package:flutter_test/flutter_test.dart';" "$1/$f" || echo "test without flutter_test: $f"
+  done
+}
+v=$(mui_imports "$d" "$TMP/mui.files")
+[ -z "$v" ]; check "mui_app: views, list and view test import material_ui (sorted), tests keep flutter_test" $? "$v"
+if [ -f "$AC" ]; then
+  v=$(arch_ids "$d" bloc); [ "${v%% *}" = "0" ]; check "mui_app: arch_check zero violations" $? "$v"
+fi
+for kv in $V11C; do
+  ck="$SKILL/../${kv%%:*}/scripts/${kv#*:}.py"
+  [ -f "$ck" ] || continue
+  v=$(findings "$ck" "$d" bloc info "$TMP/mui.files")
+  [ "${v%% *}" = "0" ]; check "mui_app: ${kv#*:} reports zero findings in the generated files" $? "$v"
+done
+d=$(fresh mui_app mui-mvn)
+base=$(listing "$d")
+sc "$d" orders --profile mvn --write >/dev/null 2>&1
+listing "$d" | comm -13 <(echo "$base") - > "$TMP/mui-mvn.files"
+v=$(mui_imports "$d" "$TMP/mui-mvn.files")
+[ -z "$v" ]; check "mui_app --profile mvn: view, widget, list and view test import material_ui (sorted)" $? "$v"
+d=$(fresh mui_app mui-libonly)
+grep -v 'material_ui' "$FIX/mui_app/pubspec.yaml" > "$d/pubspec.yaml"
+out=$(sc "$d" orders --profile bloc 2>&1)
+echo "$out" | grep -q '^  material import: package:material_ui/material_ui.dart (inferred: 2 material_ui vs 0 flutter/material.dart imports in lib/)' &&
+  echo "$out" | grep -qx '  run: flutter pub add material_ui'
+check "lib/ mostly importing material_ui is enough, and the missing dependency is reported" $? "$out"
+d=$(fresh ff_app mui-legacy)
+sc "$d" orders --profile bloc --write >/dev/null 2>&1
+grep -rq "^import 'package:flutter/material.dart';" "$d/lib/features/orders" "$d/test/features/orders"
+check "a project without material_ui keeps package:flutter/material.dart" $?
+! grep -rq "material_ui" "$d/lib" "$d/test"; check "a project without material_ui gets no material_ui import" $?
+
+# --------------------------------------------------------------------------
 echo "-- secure by default: shared client and failures"
 for p in mvn bloc getx; do
   d=$(fresh ff_app shared-$p)

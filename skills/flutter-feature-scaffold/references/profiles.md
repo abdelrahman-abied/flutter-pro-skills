@@ -116,6 +116,7 @@ and takes the **majority** among existing files:
 | Logic suffix (Provider, Riverpod only) | `Notifier`/`Controller`/`Store` classes | `Notifier` |
 | Entity suffix | existing entity classes with or without `Entity` | MVN and `--clean`: `Entity` |
 | Imports | count of `package:<own>/` vs relative own imports | relative (tests always use `package:`) |
+| Material import | `material_ui` in pubspec `dependencies`, or more `package:material_ui/` than `package:flutter/material.dart` imports in `lib/` → `package:material_ui/material_ui.dart` (Flutter 3.50+, sorted into the package imports; tests keep `flutter_test`) | `package:flutter/material.dart` |
 | Constructor style | SDK lower bound ≥3.12 → `X({required this._dep})` | classic initializer list |
 
 A pattern's fixed vocabulary is never "inferred away": MVN stays `Notifier`,

@@ -47,6 +47,11 @@ neighbouring file is still a leak.
   `unawaited_futures` are on.
 - Two or three neighbouring widgets: how they get their logic holder, how they
   read theme and strings, and how they split screens into widgets.
+- The UI import. Flutter 3.50 deprecates `package:flutter/material.dart` and
+  `cupertino.dart`, and new projects import `package:material_ui/material_ui.dart`
+  (Cupertino: `package:cupertino_ui/cupertino_ui.dart`). Use the one the
+  neighbouring files use. `dart fix --apply --code=migrate_design_widgets`
+  moves a whole project over; run it only when the user asks.
 
 ## WRITE checklist
 

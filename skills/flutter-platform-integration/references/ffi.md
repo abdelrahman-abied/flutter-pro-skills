@@ -24,6 +24,11 @@ recipes if your agent has them installed.
 | Java / Kotlin (Android SDK, AndroidX) | jnigen with `package:jni` | the pedometer sample uses jnigen for Health Connect |
 | an async or UI-bound platform API | a channel or Pigeon (`channels-and-pigeon.md`) | FFI doesn't give you the activity or the main thread for free |
 
+From Flutter 3.50, jnigen is stable alongside ffigen, and both support
+synchronous calls and calls from background isolates (the "What's new in
+Flutter 3.50" post). Prefer them to a channel when the native API can be
+called directly.
+
 Generated bindings (`*_bindings_generated.dart`, jnigen output) are outputs:
 configure them in `ffigen.yaml` / `jnigen.yaml`, regenerate, and review the
 config and your wrapper, not the generated file. The checker skips them.

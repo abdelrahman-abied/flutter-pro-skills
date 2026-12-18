@@ -213,6 +213,15 @@ Future<void> main() async {
 export 'host_info_stub.dart' if (dart.library.io) 'host_info_io.dart';
 ```
 
+- Browser APIs come from `package:web` and `dart:js_interop`. `dart:html`,
+  `dart:js`, `dart:js_util` and `package:js` are deprecated, and none of them
+  compile to Wasm. A web-only file is picked with
+  `if (dart.library.js_interop)`.
+- `flutter build web --wasm` also builds a JavaScript fallback. From Flutter
+  3.50, Chromium 137+ runs the Wasm build by default. Safari 26.2+ and
+  Firefox 147+ can run it too, but only when the app opts in with
+  `wasmAllowList` in its web initialization config, so they otherwise get the
+  JavaScript build.
 - The URL strategy (`usePathUrlStrategy()`), deep links and browser
   back/forward are `flutter-navigation`'s.
 - Browsers are resized constantly; everything in

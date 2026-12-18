@@ -30,6 +30,9 @@ docs.flutter.dev "Developing packages & plugins" guide (or the
   adding a method is a minor version with a default implementation.
 - Prefer Pigeon inside each implementation package: its channels are then
   private to that package and can change freely.
+- A web implementation (`battery_web`) calls the browser through
+  `package:web` and `dart:js_interop`. `dart:html`, `dart:js`, `dart:js_util`
+  and `package:js` are deprecated and don't compile to Wasm.
 
 ## 2. The platform interface
 

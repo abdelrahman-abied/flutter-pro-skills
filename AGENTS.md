@@ -12,7 +12,8 @@ This repo is a suite of twenty-one Agent Skills for Dart & Flutter. Before chang
 3. Scripts are bash (macOS 3.2 compatible) plus python3 stdlib only. They're
    read-only towards the analysed project, and exit 0 when a report is produced.
 4. Don't hand-edit the rows of `skills/dart-flutter-best-practices/references/effective-dart.md`.
-   They're generated from dart.dev, so regenerate them instead.
+   They're generated from dart.dev: regenerate them with `tools/gen_effective_dart.py`
+   (usage in its docstring). Only the Note column is hand-written, and it survives regeneration.
 5. Before you finish, run `bash tests/run_all.sh`. It must print `ALL PASSED`.
 
 Using these skills *in your own Flutter project* instead? See the README's

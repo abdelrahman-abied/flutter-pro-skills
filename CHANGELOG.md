@@ -5,6 +5,52 @@ All notable changes to this project are documented here. The project follows
 `SEC-0xx`, …) are part of the public contract: renaming or removing one is a
 breaking change.
 
+## [Unreleased]
+
+Flutter 3.50 and Dart 3.14.
+
+### Changed
+
+- **ARCH-009 and ARCH-003 cover `material_ui` and `cupertino_ui`.** Flutter
+  3.50 deprecates `package:flutter/material.dart` and `cupertino.dart` in
+  favour of these pub packages, and new projects import them. A logic file
+  that imports either one and builds widgets is reported as before, with the
+  same exemptions for value types, GetX and `context.read` accessors.
+- **The scaffold follows the project's Material import.** It writes
+  `package:material_ui/material_ui.dart` when `pubspec.yaml` depends on
+  `material_ui` or lib/ mostly imports it, and `package:flutter/material.dart`
+  otherwise. The plan prints which one it chose and why. Output for existing
+  projects is byte-identical.
+- **References updated for Flutter 3.50 / Dart 3.14:**
+  - the Material import (UI, navigation, architecture, error handling);
+  - `package:web` and `dart:js_interop` in place of the deprecated web
+    libraries, and Wasm on Safari and Firefox through `wasmAllowList`;
+  - ffigen and jnigen are stable;
+  - `dart migrate` and the deprecated `dart:mirrors`, plus the Dart 3.13
+    primary constructors row in the language-feature table;
+  - Android release builds ignore `route`, `dart_entrypoint` and
+    `cached_engine_id` passed in an Intent, and reject engine flags at runtime.
+- **go_router reference checked against go_router 18.2.1 and
+  go_router_builder 4.5.5:**
+  - new version rows for:
+    - branch stacks that survive a `routingConfig` change (18.1.1);
+    - regex groups and lookahead in paths (18.1.3, builder 4.5.4);
+    - the Back fix after a tab switch (18.1.4);
+    - `onException` together with `onEnter` (18.2.0);
+    - the builder's Flutter 3.47 / Dart 3.13 minimum (4.5.1);
+  - `notifyRootObserver` on a typed shell has no effect yet in
+    builder 4.5.5.
+- The Effective Dart checklist was regenerated from dart.dev as of
+  2026-12-17. No guideline or lint mapping changed. The note on code samples
+  in doc comments now covers `{@example}` (`dart doc`, Dart 3.13+).
+
+### Added
+
+- **`tools/gen_effective_dart.py`** regenerates `effective-dart.md` from
+  dart-lang/site-www, package:lints and flutter_lints, and keeps the
+  hand-written Note column. It reproduces the published file byte for byte.
+  It is a maintainer tool and isn't shipped in the npm package.
+
 ## [1.8.0] - 2026-12-18
 
 Screens built from a design reuse the components the project already has,

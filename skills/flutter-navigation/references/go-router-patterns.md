@@ -15,8 +15,8 @@
 - [11. Testing routes and deep links](#11-testing-routes-and-deep-links)
 
 go_router's API moves fast, so read the project's `pubspec.lock` before you
-use anything below. This file was checked against the go_router 18.1.0 and
-go_router_builder 4.5.1 sources and CHANGELOGs (flutter/packages). For
+use anything below. This file was checked against the go_router 18.2.1 and
+go_router_builder 4.5.5 sources and CHANGELOGs (flutter/packages). For
 first-time setup (adding the package, `MaterialApp.router`, the URL strategy,
 Android/iOS deep-link configuration), defer to the official
 `flutter-setup-declarative-routing` recipe if it's installed.
@@ -33,11 +33,18 @@ Android/iOS deep-link configuration), defer to the official
 | 15.0 | **URLs are case-sensitive by default** (`caseSensitive: true`) | `/Home` and `/home` are different routes |
 | 16.0 | go_router_builder 3: route classes use a mixin (`with _$Route`); `GoRouteData.go/push/location` | builder ≥4 makes the mixin public: `with $Route` |
 | 16.3 | top-level `onEnter` (`Allow`, `Block.stop()`, `Block.then(...)`) | runs before `redirect` |
-| 17.0 | shell routes notify the router's observers by default (`notifyRootObserver`) | analytics observers now see tab changes |
+| 17.0 | shell routes notify the router's observers by default (`notifyRootObserver`) | analytics observers now see tab changes. Typed shells: go_router 18.2.0 added `notifyRootObserver` to `StatefulShellRouteData.$route`, but go_router_builder 4.5.5 doesn't pass the annotation's `notifyRootObserver:` on yet, so typed shells always notify |
 | 17.4 | `BlockedInitialNavigationException` | an initial deep link blocked by `onEnter` |
 | 17.5 | path-parameter regex constraints (`':id(\\d+)'`), route `metadata` | non-matching segments fall through to the next route |
 | 18.0 | needs Flutter 3.44 / Dart 3.12; examples import `material_ui` | |
+| 18.1.1 | changing a `routingConfig` keeps loaded `StatefulShellRoute` branches (a removed branch's location is reset) | before, a runtime route change could drop the branch stacks (§2) |
+| 18.1.3 | path-parameter regexes may use groups, nested parentheses and lookahead | older versions misparse them: keep to simple classes like `(\d+)` below this |
+| 18.1.4 | system Back works after switching away from a `StatefulShellRoute` branch that still has a pushed sub-route | earlier 18.x ignored that Back press. Upgrade, don't patch it with a `BackButtonListener` (§9) |
+| 18.2.0 | `onException` recovery navigation (`router.go(...)`) works when `onEnter` is also set; a later `onEnter` block keeps the error state | older versions could lose the recovery navigation if both are configured (§8) |
 | builder 4.5 | duplicate-URL detection for typed routes (build warnings; the `duplicate_route_paths` builder option takes `error` or `ignore`) | the checker's NAV-001 covers untyped `GoRoute`s |
+| builder 4.5.1 | needs Flutter 3.47 / Dart 3.13 | a higher floor than go_router 18 itself |
+| builder 4.5.4 | the 18.1.3 regex forms in `TypedGoRoute` paths | needs go_router ≥18.1.3 at runtime |
+| builder 4.5.5 | a child typed route whose path starts with `/` now generates a `location` nested under its parent, as go_router matches it | earlier builders generated the un-nested URL. Regenerate and recheck links and tests |
 
 ## 2. One router, created once
 
@@ -71,7 +78,10 @@ Widget build(BuildContext context) => MaterialApp.router(routerConfig: GoRouter(
 
 For routes that change at runtime (a feature flag, a different tab set on
 tablets), use `GoRouter.routingConfig(routingConfig: ValueNotifier<RoutingConfig>(...))`
-and update the notifier. Don't recreate the router.
+and update the notifier. Don't recreate the router. From go_router 18.1.1 an
+update keeps the stacks of loaded `StatefulShellRoute` branches.
+go_router's own get-started guide (18.2.1) gives the same rule: create the
+router once, never inside `build`.
 
 ## 3. Route constants, names or typed routes
 
@@ -271,7 +281,8 @@ GoRouter(
 
 `onException: (context, state, router) => router.go(Routes.home)`
 supersedes `errorBuilder`/`errorPageBuilder` when you'd rather redirect than
-show a page. Malformed parameters are not route-matching errors. Handle them
+show a page. If the router also has an `onEnter`, use go_router ≥18.2.0:
+earlier versions could lose that recovery navigation. Malformed parameters are not route-matching errors. Handle them
 in the builder (§6), or constrain the path so they never match.
 
 ## 9. Back button, canPop and PopScope
@@ -299,7 +310,9 @@ PopScope(
 ```
 
 - go_router routes system Back to the active branch's navigator inside
-  `StatefulShellRoute`. Don't add your own `BackButtonListener` on top.
+  `StatefulShellRoute`. Don't add your own `BackButtonListener` on top. If
+  Back does nothing after a tab switch while the old tab still has a pushed
+  page, that's a go_router bug fixed in 18.1.4. Upgrade.
 
 ## 10. Web URLs
 
@@ -351,6 +364,7 @@ End to end, on a device or emulator:
 adb shell am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE \
   -d "https://example.com/orders/abc" com.example.app
 adb shell pm get-app-links com.example.app        # Android 12+: is the domain verified?
+# Don't test with `--es route /orders/abc`: from Flutter 3.50 a release build ignores that extra
 
 # iOS simulator
 xcrun simctl openurl booted "https://example.com/orders/abc"

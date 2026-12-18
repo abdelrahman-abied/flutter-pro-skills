@@ -103,7 +103,9 @@ that adds a rule needs:
 - **Voice:** explain *why*, use the imperative, and skip the all-caps MUSTs.
   Match the reference you're editing.
 - Don't hand-edit the rows of `references/effective-dart.md`. They're
-  generated from dart.dev.
+  generated from dart.dev by `tools/gen_effective_dart.py` (usage in its
+  docstring). Only the Note column is hand-written, and it survives
+  regeneration.
 
 ## Pull requests
 

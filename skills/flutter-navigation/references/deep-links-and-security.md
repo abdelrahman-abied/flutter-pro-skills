@@ -29,6 +29,16 @@ Every route is an entry point. A location can come from:
 - the browser's address bar, history and Back button (Flutter web)
 - state restoration after the OS kills the process
 
+On Android, from Flutter 3.50, a release build ignores the `route`,
+`dart_entrypoint` and `cached_engine_id` extras of an Intent it can't verify
+as sent by the app itself, and drops engine flags such as `--dart-flags`
+passed in Intent extras. Another app can no longer pick your initial route
+that way, but a deep link (an Intent with a URL that matches your intent
+filter) still reaches the router. Debug and profile builds still accept
+the extras and log a warning, so check this on a release build. See the
+"Stricter Android Intent verification" and "Restrict Android engine flags in
+release mode" breaking-change pages on docs.flutter.dev.
+
 Whoever sends the link controls the **path, query and fragment**. They don't
 control `extra`, so on these entry points `extra` is simply **missing**. The
 router is the one place every entry point passes through, which is why

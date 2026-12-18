@@ -1635,10 +1635,17 @@ def _target(ctx, imp):
     return ctx.files.get(t) if t else None
 
 
+# Flutter 3.50 (deprecated after 3.47.0-0.0.pre) deprecates package:flutter/material.dart and cupertino.dart in favour of these pub packages
+# (see the @Deprecated messages in the SDK's packages/flutter/lib/{material,cupertino}.dart).
+_UI_PACKAGES = {'material_ui': 'material.dart', 'cupertino_ui': 'cupertino.dart'}
+
+
 def _flutter_lib(imp):
+    """The Flutter library an import names ('material.dart', 'widgets.dart', ...), or None. The decoupled
+    design-language packages count as the library they replace: any material_ui import is 'material.dart'."""
     if imp['pkg'] == 'flutter':
         return imp['pkg_path'].split('/', 1)[1] if '/' in imp['pkg_path'] else ''
-    return None
+    return _UI_PACKAGES.get(imp['pkg'])
 
 
 _UI_HARD_RE = re.compile(

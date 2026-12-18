@@ -46,7 +46,7 @@ enum ConnectionState { idle, connecting, connected }
 const defaultTimeout = Duration(seconds: 30);       // not DEFAULT_TIMEOUT, not kDefaultTimeout
 final urlScheme = RegExp('^([a-z]+):');
 
-import 'package:js/js.dart' as js;
+import 'package:web/web.dart' as web;
 import 'package:angular_components/angular_components.dart' as angular_components;
 ```
 

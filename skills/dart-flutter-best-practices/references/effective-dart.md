@@ -115,7 +115,7 @@ Grep for a keyword (`late`, `FutureOr`, `catch`, `getter`) instead of reading ev
 | PREFER a noun phrase or non-imperative verb phrase for a function or method if returning a value is its primary purpose | **judgment** | Docs: `/// The [index]th element…` / `/// Returns the…` is also accepted. |
 | DON'T write documentation for both the getter and setter of a property | **judgment** | Doc the getter only; dartdoc merges them. |
 | PREFER starting library or type comments with noun phrases | **judgment** | `/// A chunk of non-breaking output text…` |
-| CONSIDER including code samples in doc comments | **judgment** | Fenced ```dart``` blocks. |
+| CONSIDER including code samples in doc comments | **judgment** | Fenced ```dart``` blocks for short snippets; for a package, keep the sample in `example/` or `test/` so it is formatted, analysed and tested, and embed it with `{@example /path#region}` (`dart doc`, Dart 3.13+). |
 | DO use square brackets in doc comments to refer to in-scope identifiers | `comment_references` (opt-in) |  |
 | DO use prose to explain parameters, return values, and exceptions | **judgment** | No `@param`/`@returns` Javadoc tags; weave `[param]` references into sentences. |
 | DO put doc comments before metadata annotations | **judgment** | `/// Doc` then `@override`/`@Deprecated`, not the reverse. |

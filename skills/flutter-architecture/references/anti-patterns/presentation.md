@@ -137,7 +137,9 @@ builders that create view models with repositories are composition root.
 imports · detect: arch_check (import)
 
 **Problem.** A logic class (view model, notifier, bloc, cubit, controller)
-imports `material.dart`, `widgets.dart` or `cupertino.dart`.
+imports `material.dart`, `widgets.dart` or `cupertino.dart`. From Flutter 3.50
+those two are deprecated, and an import of `package:material_ui` or
+`package:cupertino_ui` counts the same.
 **Why.** Logic becomes coupled to widgets and harder to unit-test, and it's a
 strong hint that UI decisions (colours, icons, dialogs) are being made in the
 wrong layer.

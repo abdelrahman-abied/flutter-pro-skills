@@ -14,9 +14,10 @@
 - [Testing the guard](#testing-the-guard)
 
 Examples use Dart 3 and go_router 14+ (`state.uri`, `pathParameters`,
-`StatefulShellRoute`). Imports follow the project. Flutter 3.44+ apps on
-go_router 18 may import `package:material_ui/material_ui.dart` instead of
-`package:flutter/material.dart`.
+`StatefulShellRoute`). Imports follow the project. Flutter 3.50 deprecated
+`package:flutter/material.dart`, and new projects import
+`package:material_ui/material_ui.dart` instead. Both work the same here, so
+keep whichever one the project already uses.
 
 ## The rule every pattern shares
 

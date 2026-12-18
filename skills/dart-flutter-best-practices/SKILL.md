@@ -98,6 +98,13 @@ Spend a minute on these before you write a line.
   | `formatter: trailing_commas: preserve`; null-aware elements (`[?maybeItem]`) | ≥3.8 |
   | Dot shorthands (`.start`, `.new()`, `.all(8)` where the type is known) | ≥3.10 |
   | Private named initializing formals (`Foo({required this._client})`, preferred over `: _client = client`) | ≥3.12 |
+  | Primary constructors (`class Point(var int x, var int y);`) | ≥3.13 |
+
+  Dart 3.14 adds no language features. It adds `dart migrate`, which raises
+  the lower bound one minor version at a time and applies that version's
+  fixes (`--dry-run` previews, `--apply` writes; packages must already need
+  Dart 3.0). Raise the bound only when the user asks. It also deprecates
+  `dart:mirrors`, so don't add new uses.
 
   Also note what kind of package it is (Flutter app, Dart package or CLI) and
   which state-management, DI and routing packages it depends on.
