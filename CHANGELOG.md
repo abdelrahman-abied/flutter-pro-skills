@@ -5,12 +5,13 @@ All notable changes to this project are documented here. The project follows
 `SEC-0xx`, …) are part of the public contract: renaming or removing one is a
 breaking change.
 
-## [Unreleased]
+## [1.8.1] - 2026-12-18
 
 Flutter 3.50 and Dart 3.14.
 
 ### Changed
 
+- Every skill is versioned 1.8.1.
 - **ARCH-009 and ARCH-003 cover `material_ui` and `cupertino_ui`.** Flutter
   3.50 deprecates `package:flutter/material.dart` and `cupertino.dart` in
   favour of these pub packages, and new projects import them. A logic file

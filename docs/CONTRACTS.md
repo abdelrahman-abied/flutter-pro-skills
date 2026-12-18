@@ -1919,3 +1919,25 @@ views never call `FirebaseFirestore.instance`.
   mode, and `AGENTS-snippet.md` send UI work to the inventory. A screen built
   from a design is the one case where the scaffold tells the agent to load a
   specialist before writing the view.
+
+## 43. v1.8.1 as built: Flutter 3.50 and Dart 3.14
+
+- **`material_ui` and `cupertino_ui` count as Flutter UI imports.** Flutter
+  3.50 deprecates `package:flutter/material.dart` and `cupertino.dart` in
+  favour of `package:material_ui/material_ui.dart` and
+  `package:cupertino_ui/cupertino_ui.dart` (the SDK's `@Deprecated` messages).
+  arch_check maps every import of either package to the library it replaces,
+  so ARCH-009 and ARCH-003 (§6) report them with the same severities and
+  exemptions. Rule IDs and the finding format are unchanged.
+- **Scaffold convention: the Material import.** It's
+  `package:material_ui/material_ui.dart` when `pubspec.yaml` depends on
+  `material_ui` or lib/ imports it more often than `package:flutter/material.dart`,
+  and the legacy import otherwise. The plan prints a `material import:` note.
+  Generated files for projects without material_ui are byte-identical to
+  v1.8.0.
+- **`tools/gen_effective_dart.py`** is the generator for
+  `references/effective-dart.md` (§1). The rows come from dart-lang/site-www,
+  package:lints and flutter_lints. The Note column and lint mappings that the
+  page never mentions are hand-written, and are carried over by verbatim
+  heading. `tools/` is a maintainer folder: it isn't in the npm `files` list,
+  so it isn't installed. ED-<slug> IDs don't depend on it.

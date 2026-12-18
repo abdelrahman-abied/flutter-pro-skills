@@ -4,7 +4,7 @@ description: Choose and review names in Dart and Flutter code - classes, methods
 license: MIT
 metadata:
   author: abdelrahman-abied
-  version: "1.8.0"
+  version: "1.8.1"
   suite: flutter-pro-skills
 ---
 
