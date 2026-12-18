@@ -24,7 +24,9 @@ without anyone asking for it.
   design to REUSE, CHANGE, NEW, TOKEN or LOCAL, change the design system
   first, then the screen. It also covers an updated design system, and a
   `/// Design: <name>` line that ties a component to its name in the design
-  file.
+  file. A design that arrives as code (a `DESIGN.md`, an HTML and CSS export
+  or a prototype from an AI design tool) is read for names and values, with
+  the unit conversions, and is not translated line by line.
 - **`DS-013 raw-widget-beside-component`** (low) and **`DS-014
   duplicate-component`** (medium). They fire only when the component layer
   has a component that plainly stands in for that kind of widget: a system
@@ -36,7 +38,9 @@ without anyone asking for it.
 - **Session hook `scripts/components-hook.sh`** (optional). It prints the
   shared components into an agent's context when a session starts, so the
   agent composes them before the first request. It prints nothing outside a
-  Flutter project with a component layer, and it never blocks.
+  Flutter project with a component layer, and it never blocks. It is off
+  until you add it: `install.sh` prints the settings lines after an install
+  that includes `flutter-design-system`, and both READMEs carry them.
 - The scaffold's screen rules, the hub's routing and `AGENTS-snippet.md` now
   send any UI work through the inventory.
 - Reading-level findings `DS-variant-forked-locally` and

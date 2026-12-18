@@ -128,7 +128,9 @@ In short:
 
 Whenever UI comes from a design (a new or redesigned screen, a new component,
 an updated design system), read `references/design-handoff.md` and work in
-its order:
+its order. A design that arrives as code (a `DESIGN.md`, an HTML and CSS
+export or a prototype from a design tool) is read for names and values. It
+is not translated line by line (§2 there):
 
 1. **List what exists.** It's read-only:
 

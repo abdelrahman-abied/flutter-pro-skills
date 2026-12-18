@@ -65,6 +65,7 @@ for s in $SKILLS; do
   [ -f "$REPO/skills/$s/SKILL.md" ] || { echo "unknown skill: $s" >&2; exit 2; }
 done
 
+HINT=0; HINT_CLAUDE=0
 for a in $AGENTS; do
   dest="$(target_for "$a")" || exit 2
   if [ $LIST = 1 ]; then echo "$a -> $dest"; continue; fi
@@ -84,5 +85,28 @@ for a in $AGENTS; do
     if [ $LINK = 1 ]; then ln -s "$REPO/skills/$s" "$tgt"; else cp -R "$REPO/skills/$s" "$tgt"; fi
     chmod +x "$tgt"/scripts/*.sh "$tgt"/scripts/*.py 2>/dev/null || true
     echo "$([ $LINK = 1 ] && echo linked || echo installed) $s -> $tgt"
+    if [ "$s" = flutter-design-system ]; then
+      HINT=1
+      if [ "$a" = claude ]; then HINT_CLAUDE=1; fi
+    fi
   done
 done
+
+# One optional next step, printed once: nothing else in the suite has to be switched on.
+if [ $HINT = 1 ]; then
+  echo
+  echo "Optional: let agents know your project's shared components before the first request."
+  if [ $HINT_CLAUDE = 1 ]; then
+    if [ $PROJECT = 1 ]; then
+      settings="$BASE/.claude/settings.json"
+      hook='bash \"$CLAUDE_PROJECT_DIR\"/.claude/skills/flutter-design-system/scripts/components-hook.sh'
+    else
+      settings="~/.claude/settings.json"
+      hook='bash ~/.claude/skills/flutter-design-system/scripts/components-hook.sh'
+    fi
+    echo "  Claude Code: add this to $settings (merge it into \"hooks\" if the file has one):"
+    echo "    \"hooks\": { \"SessionStart\": [ { \"matcher\": \"startup|resume|clear|compact\", \"hooks\": [ { \"type\": \"command\", \"timeout\": 30, \"command\": \"$hook\" } ] } ] }"
+  fi
+  echo "  Any agent: add the \"UI:\" line of dart-flutter-best-practices/assets/AGENTS-snippet.md to the project's AGENTS.md."
+  echo "  More: flutter-design-system/references/design-handoff.md, section 7."
+fi

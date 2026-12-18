@@ -82,6 +82,39 @@ name** (Button), its **variant and state** (Primary, large, loading), and the
 **tokens** it uses (colour role, text style, spacing step). Elements with no
 name in the design are layout, not components.
 
+### A design that arrives as code
+
+An AI design tool or a web prototype hands over files, not a design file: a
+`DESIGN.md` (the design rules in Markdown), an HTML and CSS export, a React
+prototype, or a handoff bundle that holds several of these. They are source 2
+above. The values are exact, but the code is for the web, so read it for
+**names and values** and write the Flutter yourself.
+
+1. **Read the rules first**: `DESIGN.md`, or the CSS custom properties when
+   there is none. Colour roles, the type scale, spacing and radius become
+   tokens (`tokens-and-theming.md`) before any widget is written.
+2. **Find the components in the markup.** A class or element repeated across
+   screens (`.btn`, `<Card>`) is a design component, and its modifiers
+   (`.btn-primary`, `size="lg"`, `:disabled`) are its variants and states. A
+   custom property (`--color-primary`, `--space-4`) is a token.
+3. **Don't translate the markup.** `div` nesting, flexbox, grid and media
+   queries are the web's layout. A widget tree copied from them carries raw
+   hex colours and pixel sizes into the features (`DS-001` to `DS-004`) and
+   skips the components the project has. Rebuild the layout from the mapping
+   in §3, and take breakpoints to `flutter-adaptive-layout`.
+4. **Convert the units once, in the tokens.** `px` is a logical pixel, `rem`
+   is times the root font size (16 unless the CSS says otherwise). CSS
+   `#RRGGBBAA` is `Color(0xAARRGGBB)`: the alpha moves to the front. A
+   unitless `line-height` is `TextStyle.height`, and `letter-spacing` in `em`
+   is times the font size.
+5. **No names in the export** (one generated screen with inline styles):
+   group the repeated styles into candidate tokens and components, and show
+   that list before you write code. It is the design system the design
+   implies, and somebody should agree to it.
+
+Keep the export in the repository (for example `design/`). The next export
+diffed against it is the list of what changed (§6).
+
 ## 3. Map every element: REUSE, CHANGE or NEW
 
 Give each element one decision. Match by design name first (`design:` in the

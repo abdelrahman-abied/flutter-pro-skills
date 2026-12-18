@@ -71,6 +71,41 @@ cd flutter-pro-skills && ./install.sh
 
 الـ agent بيختار الـ skill المناسبة لوحده.
 
+### خلّي الـ agent يعرف الـ components بتاعتك من غير ما تطلب
+
+دي خطوة اختيارية، ومش شغالة غير لما تضيفها. في Claude Code حط السطور دي في
+`~/.claude/settings.json` (ولو الملف فيه `"hooks"` ضيفها جواه)، والـ installer
+بيطبعها لك بعد التثبيت:
+
+</div>
+
+```json
+"hooks": {
+  "SessionStart": [
+    {
+      "matcher": "startup|resume|clear|compact",
+      "hooks": [
+        {
+          "type": "command",
+          "timeout": 30,
+          "command": "bash ~/.claude/skills/flutter-design-system/scripts/components-hook.sh"
+        }
+      ]
+    }
+  ]
+}
+```
+
+<div dir="rtl">
+
+بعدها، مع بداية كل جلسة في مشروع Flutter فيه components مشتركة، الـ agent
+بيشوف قايمة بيها فيستخدمها بدل ما يعمل widget جديد، ولو الـ design محتاج شكل
+مش موجود بيعدّل الـ component الأول. برّه مشاريع Flutter مش بيطبع حاجة.
+
+مع أي agent تاني: ضيف سطر `UI:` من
+[`AGENTS-snippet.md`](skills/dart-flutter-best-practices/assets/AGENTS-snippet.md)
+لملف `AGENTS.md` بتاع المشروع.
+
 ## الـ 21 skill
 
 | الـ skill | بتعمل إيه |

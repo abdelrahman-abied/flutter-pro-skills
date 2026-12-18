@@ -237,6 +237,34 @@ recipe exists, these skills point to it.
    checker then reports a raw widget beside a component (`DS-013`) and a
    duplicate component (`DS-014`).
 
+   The hook is off until you add it. In Claude Code, put this in
+   `~/.claude/settings.json` for every project (merge it into `"hooks"` if
+   the file already has one). The installer prints the same lines:
+
+   ```json
+   "hooks": {
+     "SessionStart": [
+       {
+         "matcher": "startup|resume|clear|compact",
+         "hooks": [
+           {
+             "type": "command",
+             "timeout": 30,
+             "command": "bash ~/.claude/skills/flutter-design-system/scripts/components-hook.sh"
+           }
+         ]
+       }
+     ]
+   }
+   ```
+
+   For a team, install with `--project` and commit the same block in the
+   project's `.claude/settings.json`, with the command
+   `bash \"$CLAUDE_PROJECT_DIR\"/.claude/skills/flutter-design-system/scripts/components-hook.sh`.
+   It prints nothing outside a Flutter project that has shared components.
+   Any other agent that can run a command when a session starts can run the
+   same script. One that can't uses the `UI:` line.
+
 To accept a specific finding, add `// arch-ignore: ARCH-005 <reason>` on that
 line or the line above it. There are matching `err-`, `sec-`, `nav-`, `form-`,
 `i18n-`, `perf-`, `persist-`, `net-`, `ds-`, `a11y-`, `rel-`, `plat-`, `adapt-` and `fire-ignore` comments.

@@ -42,6 +42,31 @@ HOME="$H" bash "$ROOT/install.sh" --agent antigravity --uninstall >/dev/null 2>&
 [ -z "$(ls "$H/.gemini/config/skills")" ] && ok "antigravity uninstall" || ko "antigravity uninstall"
 bash "$ROOT/install.sh" --help | grep -q 'antigravity' && ok "--help lists antigravity" || ko "--help misses antigravity"
 
+# the optional next step: printed after an install that includes flutter-design-system, and only then
+P="$T/hint"; mkdir -p "$P/app" "$P/home"
+valid_hook() {  # the printed settings fragment must be JSON a user can paste, running the script it names
+  printf '%s\n' "$1" | grep '"SessionStart"' | python3 -I -c '
+import json, sys
+hook = json.loads("{" + sys.stdin.read() + "}")["hooks"]["SessionStart"][0]
+cmd = hook["hooks"][0]
+assert hook["matcher"] == "startup|resume|clear|compact" and cmd["type"] == "command", hook
+print(cmd["command"])'
+}
+out="$(HOME="$P/home" bash "$ROOT/install.sh" --agent claude 2>&1)"
+[ "$(valid_hook "$out")" = "bash ~/.claude/skills/flutter-design-system/scripts/components-hook.sh" ] \
+  && ok "install prints a valid session-hook fragment for the home folder" || ko "home hook hint: $(valid_hook "$out" 2>&1 | tail -1)"
+[ -f "$P/home/.claude/skills/flutter-design-system/scripts/components-hook.sh" ] && ok "the hinted script exists where the hint points" || ko "hinted script missing"
+echo "$out" | grep -q 'AGENTS-snippet.md' && ok "the hint names the instructions-file fallback" || ko "hint misses the fallback"
+out="$(bash "$ROOT/install.sh" --project "$P/app" --agent claude 2>&1)"
+[ "$(valid_hook "$out")" = 'bash "$CLAUDE_PROJECT_DIR"/.claude/skills/flutter-design-system/scripts/components-hook.sh' ] \
+  && ok "a project install hints a project-relative hook command" || ko "project hook hint: $(valid_hook "$out" 2>&1 | tail -1)"
+out="$(bash "$ROOT/install.sh" --project "$P/app" --agent agents 2>&1)"
+{ echo "$out" | grep -q 'AGENTS-snippet.md' && ! echo "$out" | grep -q 'SessionStart'; } && ok "other agents get the fallback hint only" || ko "hint for other agents"
+out="$(bash "$ROOT/install.sh" --project "$P/app" --agent claude --skills dart-naming 2>&1)"
+echo "$out" | grep -q 'Optional:' && ko "hint printed without flutter-design-system" || ok "no hint without flutter-design-system"
+out="$(bash "$ROOT/install.sh" --project "$P/app" --agent claude --agent agents --uninstall 2>&1)"
+echo "$out" | grep -q 'Optional:' && ko "hint printed on uninstall" || ok "no hint on uninstall"
+
 # the npm package carries the same version as every skill
 pkg_version="$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$ROOT/package.json")"
 versions="$(grep -h '^  version:' "$ROOT"/skills/*/SKILL.md | sort -u)"
