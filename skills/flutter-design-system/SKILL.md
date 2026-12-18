@@ -1,10 +1,10 @@
 ---
 name: flutter-design-system
-description: Build and review a Flutter design system, clean by default and placed by the app's architecture. Tokens (ColorScheme.fromSeed, TextTheme, spacing, radius, motion), Material 3 ThemeData, component themes, ThemeExtension done right (immutable, lerp, registered in every theme), shared components over Material widgets, dark mode, high contrast, ThemeMode from settings, golden tests and bundled fonts over google_fonts fetching. Logic and state expose semantic values like Severity.warning, never Color or TextStyle, in MVN, MVVM, Bloc, Riverpod, Provider or GetX. A DS checker finds raw colours and font sizes, magic spacing, unregistered extensions and missing dark themes. Use it whenever code touches ThemeData, colours, text styles, spacing or shared components, or someone says "design system", "tokens", "dark mode" or "hardcoded color". For contrast and text scale load flutter-accessibility.
+description: Build and review a Flutter design system, and build screens from a design with the components the project already has. Tokens (ColorScheme, TextTheme, spacing, radius), ThemeData, ThemeExtension, shared components over Material widgets, dark mode. A component inventory lists each component's variants and parameters, and a design handoff maps every element to REUSE, CHANGE or NEW, so the design system changes before the screen. Logic exposes semantic values, never Color or TextStyle. A DS checker finds raw colours and sizes, unregistered extensions, raw widgets beside a component and duplicate components. Use it whenever code touches ThemeData, colours, text styles, spacing or shared components, a screen is built from a design, Figma or mock-up, or someone says "design system", "tokens", "dark mode" or "reuse the components". For contrast and text scale load flutter-accessibility.
 license: MIT
 metadata:
   author: abdelrahman-abied
-  version: "1.7.3"
+  version: "1.8.0"
   suite: flutter-pro-skills
 ---
 
@@ -15,6 +15,7 @@ metadata:
 > this skill's write-time defaults (colours, text styles and dark mode). You can stop reading here and check
 > once at the end with `bash ../dart-flutter-review/scripts/review.sh <project-root> --diff HEAD --findings-only`.
 > Read on when the work is about this area itself, or to fix a finding it reports.
+> A screen built from a design is this area: go to step 4 of the workflow.
 
 A design system is what lets a Flutter app get a dark theme, a high-contrast
 mode or a rebrand by changing one folder instead of every screen. This skill
@@ -33,6 +34,9 @@ The core split holds in every pattern:
   of them.
 - **Components wrap Material widgets** and read tokens. Feature code composes
   components and never styles raw widgets.
+- **What exists comes first.** Before a screen is written, the components the
+  project already has are listed, and each element of the design is matched to
+  one. A missing look changes the component, not the screen.
 - **Logic and state never hold visual values.** A notifier, view model, bloc
   or controller exposes meaning (`OrderHealth.delayed`), and the view maps it
   to a token.
@@ -58,7 +62,8 @@ python3 -I <skill-dir>/scripts/check_design_system.py <project-root> --profile b
 ```
 
 The CLI is `check_design_system.py <project-root> [--json] [--files <list-file-or-comma-list>]
-[--profile auto|mvn|mvvm|bloc|mvc|getx|provider|riverpod|setstate] [--max n]`.
+[--profile auto|mvn|mvvm|bloc|mvc|getx|provider|riverpod|setstate] [--max n]
+[--components <dir,dir>] [--inventory [--json|--markdown|--brief]]`.
 It exits `0` whenever a report is produced and `2` on a usage error. It reads
 the profile and file roles from the `flutter-architecture` checker
 (`../flutter-architecture/scripts/arch_check.py --json`). If that sibling is
@@ -71,12 +76,14 @@ missing, it falls back to path-based detection and says so on the
   classification: arch_check files[]
   scanned: 142 files, 2 themes, 1 theme extensions, design tokens: yes
   scales: spacing AppSpacing (lib/core/design_system/tokens/app_spacing.dart); radius none
+  components: 6 in lib/core/design_system (list them with --inventory)
   [DS-005] theme-extension-not-registered (high) x1 — A ThemeExtension is registered in one theme but not the other ...
       lib/core/design_system/theme/app_theme.dart:14  dark ThemeData without AppColors (registered in the light theme at ...)
 ```
 
-Read the `scales:` and `design tokens:` lines first. They tell you what the
-project already has, and therefore which tokens new code must use.
+Read the `scales:`, `design tokens:` and `components:` lines first. They tell
+you what the project already has, and therefore which tokens and components
+new code must use.
 
 ### 2. Place each piece by the pattern
 
@@ -117,6 +124,40 @@ In short:
 8. Map logic's enums to tokens in the view. Never put a `Color`, `TextStyle`
    or `IconData` in a state, notifier, view model, bloc or controller.
 
+### 4. Build a screen from a design
+
+Whenever UI comes from a design (a new or redesigned screen, a new component,
+an updated design system), read `references/design-handoff.md` and work in
+its order:
+
+1. **List what exists.** It's read-only:
+
+   ```bash
+   python3 -I <skill-dir>/scripts/check_design_system.py <project-root> --inventory
+   ```
+
+   Each shared component comes with its design name, variants, constructor
+   parameters, the Material widgets it wraps and how many files use it.
+2. **Map every element of the design** to REUSE (the component and variant
+   exist), CHANGE (the component lacks that variant, state or slot, or the
+   design's values moved), NEW (nothing of that kind), TOKEN (a value with no
+   token) or LOCAL (a one-off layout made of components). Show the table
+   before you write code. Ask only when a CHANGE would alter existing screens
+   or the choice is unclear.
+3. **Change the design system first**, then compose the screen from it. A
+   missing variant is a change to the component. It is never a styled raw
+   widget in the screen or a second component in the feature folder.
+4. **Record the design's name** on the component with a `/// Design: Button`
+   line. The inventory shows it, and it tells the checker this is the app's
+   own version of that widget.
+5. **Check the changed files.** `DS-013` reports a raw widget where a
+   component exists, and `DS-014` a duplicate component outside the layer.
+
+So that nobody has to ask for this, add the one-line rule to the project
+instructions file, or install the optional session hook
+`scripts/components-hook.sh`, which prints the components into the agent's
+context when a session starts (`references/design-handoff.md` §7).
+
 ## WRITE checklist
 
 1. Feature widgets read `Theme.of(context).colorScheme`, `.textTheme`,
@@ -138,6 +179,9 @@ In short:
    scale).
 9. Sensitive values (card numbers, balances) render through a shared masked
    component.
+10. Feature code composes the shared components. It builds no raw Material
+    widget where a component exists (DS-013) and adds no second component for
+    the same job outside the layer (DS-014).
 
 ## Secure by default
 
@@ -205,4 +249,6 @@ say which check you skipped.
 | `references/review.md` | reviewing: the checklist with every ID, severity and fix, and finding examples |
 | `references/tokens-and-theming.md` | creating or changing colour schemes, the text theme, scales, ThemeData and component themes, a ThemeExtension, dark and high-contrast themes, Cupertino theming, fonts, or a remote theme |
 | `references/components-and-placement.md` | building the design-system layer and app components, deciding where tokens, ThemeMode and semantic enums live per pattern, masked components, golden tests, migrating an app with raw styles |
+| `references/design-handoff.md` | building or changing a screen from a design, adding a component the designer sent, updating the design system, or making agents check the components without being asked |
+| `scripts/components-hook.sh` | printing the components into an agent's context at session start (optional; setup in the script header) |
 | `references/rules.md` | every DS rule: detection, why, bad/good code, profile notes, false positives, suppression; the reading-level slugs; ownership; the calibration table |

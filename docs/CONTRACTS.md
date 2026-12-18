@@ -1872,3 +1872,49 @@ views never call `FirebaseFirestore.instance`.
   or to `<dir>/.agents/skills` with `--project`. `tests/test_install.sh`
   covers both, plus uninstall.
 - The `agents` target no longer claims Antigravity.
+
+## 42. v1.8.0 as built: components and design handoff
+
+- **`check_design_system.py --inventory`** is a second output of the same
+  script, not a new checker. It shares the lexer, the classification and the
+  component model with the rules, so the inventory and DS-013/014 can't
+  disagree.
+  - Formats: text (`== COMPONENT INVENTORY`), `--json`, `--markdown`,
+    `--brief`. One format per run. `--markdown` and `--brief` without
+    `--inventory` exit 2.
+  - JSON schema `flutter-pro-skills/component-inventory@1` has exactly
+    `schema`, `root`, `package`, `layer` (`dirs`, `source`), `components`,
+    `families`, `findings` (the DS-013/014 findings) and `stats` (`files`,
+    `components`, `with_design_name`). Each component has exactly `name`,
+    `file`, `line`, `design`, `summary`, `family`, `covers`, `wraps`,
+    `variants`, `params`, `constructors` and `used_in`.
+  - `--components <dir,dir>` declares the component layer for both outputs.
+- **The component layer** is found by path outside feature folders
+  (`design_system/`, `components/`, `ui_kit/`, `common/`, `shared/`,
+  `core|app/…/widgets/`, `lib/widgets/`, `lib/ui/core/`), or is all of `lib/`
+  in a design-system package. arch_check's `feature` decides what a feature
+  folder is, with a `features/<name>/` path fallback.
+- **DS-013 and DS-014 are app-aware, like DS-003/004.** They fire only for a
+  kind of widget that a component *stands in for*: the component's name ends
+  in the kind, and it has a `/// Design:` line, or a system prefix plus
+  evidence that it wraps that widget. Without this, one-off widgets in a
+  shared folder made nearly every hit a false positive (rules.md §5).
+- **Rule budget.** DS now has 14 rules, two over the §22 target of 6–12. Both
+  passed the §22 test (cheap to explain, a precise fix, calibrated), and
+  what they need is already in the DS model, so a second checker would have
+  duplicated it.
+- **`/// Design: <name>`** (or `/// Figma:`) above a component class is a
+  suite convention: the inventory shows it, and it declares the component for
+  DS-013/014.
+- **`scripts/components-hook.sh`** is the suite's second optional hook. Like
+  `format-dart-hook.sh` it is read-only towards the project, never blocks and
+  always exits 0. It prints nothing unless the folder is a Flutter project
+  with a component layer, and it cuts its output at about 8,000 characters.
+- **Review integration needs no change.** `review.sh` already runs the
+  checker, so DS-013/014 reach `--findings-only`, the full review and the CI
+  report. `--ci` still gates on architecture violations and analyzer errors
+  only.
+- **Routing.** The scaffold's screen rules, the hub's routing table and WRITE
+  mode, and `AGENTS-snippet.md` send UI work to the inventory. A screen built
+  from a design is the one case where the scaffold tells the agent to load a
+  specialist before writing the view.

@@ -53,7 +53,7 @@ run "$FIX/violations" --json > "$TMP/v.json"; rc=$?
 [ $rc = 0 ] && pass "violations: exit 0 with findings" || bad "violations: exit 0 with findings (got $rc)"
 after="$(checksum "$FIX/violations")"
 [ "$before" = "$after" ] && pass "read-only: fixture unchanged" || bad "read-only: fixture unchanged"
-for n in 001 002 003 004 005 006 007 008 009 010 011 012; do
+for n in 001 002 003 004 005 006 007 008 009 010 011 012 013 014; do
   assert "violations: DS-$n triggered" "$TMP/v.json" "'DS-$n' in ids"
 done
 V=lib/features/orders/presentation/view/orders_view.dart
@@ -74,12 +74,19 @@ assert "DS-010 medium on Theme(data: ThemeData(...))"      "$TMP/v.json" "of('DS
 assert "DS-011 medium under mvn, with the MVN fix"         "$TMP/v.json" "of('DS-011')[0]['severity'] == 'medium' and of('DS-011')[0]['note'].startswith('MVN:') and '(+1 more' in of('DS-011')[0]['evidence']"
 assert "DS-011 ignores the notifier without visual fields" "$TMP/v.json" "files('DS-011') == ['lib/features/orders/presentation/state/order_state.dart']"
 assert "DS-012 low, reported once"                         "$TMP/v.json" "sev('DS-012') == ['low']"
+A=lib/features/orders/presentation/widget/order_actions.dart
+B=lib/core/design_system/components/app_button.dart
+assert "DS-013 low, one per file, names the component"     "$TMP/v.json" "[(f['file'], f['line'], f['severity']) for f in of('DS-013')] == [('$A', 36, 'low')] and 'TextButton(...): the project has AppButton' in of('DS-013')[0]['evidence'] and '(+1 more in this file)' in of('DS-013')[0]['evidence']"
+assert "DS-013 note points at the component layer"         "$TMP/v.json" "'lib/core/design_system' in of('DS-013')[0]['note']"
+assert "DS-014 medium on a second button outside the layer" "$TMP/v.json" "[(f['file'], f['line'], f['severity']) for f in of('DS-014')] == [('$A', 6, 'medium')] and 'ReorderButton builds ElevatedButton' in of('DS-014')[0]['evidence'] and '$B' in of('DS-014')[0]['evidence']"
+assert "DS-014 skips a widget that composes the component" "$TMP/v.json" "not [f for f in of('DS-014') if 'CancelOrderButton' in f['evidence']]"
+assert "DS-013/014 never fire inside the component layer"  "$TMP/v.json" "not [f for f in of('DS-013') + of('DS-014') if f['file'] == '$B']"
 assert "uses arch_check files[] when installed"            "$TMP/v.json" "d['classification'] == 'arch_check files[]' or d['classification'].startswith('path-based fallback (flutter-architecture')"
 
 # --- JSON contract (CONTRACTS §22)
 assert "JSON: schema and top-level keys" "$TMP/v.json" "d['schema'] == 'flutter-pro-skills/design-system@1' and set(d) >= {'schema','root','package','profile','classification','stats','findings','suppressed'}"
 assert "JSON: finding keys"              "$TMP/v.json" "all(set(f) == {'id','name','severity','file','line','evidence','message','note'} for f in d['findings'])"
-assert "JSON: profile and stats keys"    "$TMP/v.json" "set(d['profile']) >= {'presentation','source'} and set(d['stats']) >= {'files','themes','theme_extensions','spacing_scale','radius_scale','design_system','literal_colors'}"
+assert "JSON: profile and stats keys"    "$TMP/v.json" "set(d['profile']) >= {'presentation','source'} and set(d['stats']) >= {'files','themes','theme_extensions','spacing_scale','radius_scale','design_system','literal_colors','components','component_layer'}"
 assert "JSON: severities are known"      "$TMP/v.json" "all(f['severity'] in ('high','medium','low','info') for f in d['findings'])"
 assert "JSON: package from pubspec"      "$TMP/v.json" "d['package'] == 'ds_violations'"
 
@@ -88,6 +95,7 @@ run "$FIX/violations" --max 1 > "$TMP/v.txt"
 head -1 "$TMP/v.txt" | grep -q '^== DESIGN SYSTEM$' && pass "text: header" || bad "text: header"
 grep -q '^  profile: mvn' "$TMP/v.txt" && grep -q '^  classification: ' "$TMP/v.txt" && grep -q '^  scanned: ' "$TMP/v.txt" && pass "text: profile/classification/scanned lines" || bad "text: profile/classification/scanned lines"
 grep -Eq '^  \[DS-005\] theme-extension-not-registered \(high\) x2 — ' "$TMP/v.txt" && pass "text: group line format" || bad "text: group line format"
+grep -q '^  components: 1 in lib/core/design_system (list them with --inventory)$' "$TMP/v.txt" && pass "text: components line" || bad "text: components line"
 grep -Eq '^      lib/[^ ]+\.dart:[0-9]+  ' "$TMP/v.txt" && pass "text: location lines" || bad "text: location lines"
 grep -Eq '^      \.\.\. 1 more$' "$TMP/v.txt" && pass "text: --max collapses extra locations" || bad "text: --max collapses extra locations"
 
@@ -103,12 +111,15 @@ before="$(checksum "$FIX/clean")"
 run "$FIX/clean" --json > "$TMP/c.json"
 assert "clean: zero findings" "$TMP/c.json" "d['findings'] == [] and d['suppressed'] == []"
 assert "clean: tokens, themes and the extension were seen" "$TMP/c.json" "d['stats']['theme_extensions'] == 1 and d['stats']['spacing_scale'] and d['stats']['design_system']"
+assert "clean: AppCard seen; composing it, a raw button with no button component, styleFrom and comments are fine" "$TMP/c.json" "d['stats']['components'] == 1 and d['stats']['component_layer'] == 'lib/core/design_system'"
 run "$FIX/clean" > "$TMP/c.txt"
 grep -q '^  no design system findings$' "$TMP/c.txt" && pass "clean: text says no findings" || bad "clean: text says no findings"
 [ "$before" = "$(checksum "$FIX/clean")" ] && pass "read-only: clean fixture unchanged" || bad "read-only: clean fixture unchanged"
 
 # --- app-aware grading: no theme at all means info
 run "$FIX/notheme" --json > "$TMP/n0.json"
+assert "no component layer: DS-013/014 stay silent" "$TMP/n0.json" "d['stats']['components'] == 0 and not of('DS-013') and not of('DS-014')"
+run "$FIX/notheme" | grep -q '^  components: none found$' && pass "text: no components line" || bad "text: no components line"
 assert "no theme: DS-001/002 graded info" "$TMP/n0.json" "ids == {'DS-001','DS-002'} and all(f['severity'] == 'info' for f in d['findings'])"
 
 # --- suppression
@@ -118,12 +129,88 @@ assert "suppress: line-above, same-line and file comments honoured" "$TMP/s.json
 assert "suppress: reasons kept" "$TMP/s.json" "all(s['reason'] and s['reason'] != '(no reason given)' for s in d['suppressed'])"
 run "$FIX/suppressed" | grep -q '^  suppressed: 3 (see --json)$' && pass "suppress: text summary line" || bad "suppress: text summary line"
 
-# --- fallback without the flutter-architecture sibling
+# --- suppression of the component rules (on a copy, so the fixture stays as it is)
+cp -R "$FIX/violations" "$TMP/sup"
+python3 -I - "$TMP/sup/$A" <<'PYEOF'
+import sys
+p = sys.argv[1]
+lines = open(p).read().split('\n')
+i = [k for k, l in enumerate(lines) if l.startswith('class ReorderButton')][0]
+lines.insert(i, '// ds-ignore: DS-014 kept until the legacy checkout is removed')
+lines.insert(0, '// ds-ignore-file: DS-013 the help row keeps platform text buttons')
+open(p, 'w').write('\n'.join(lines))
+PYEOF
+run "$TMP/sup" --json > "$TMP/sup.json"
+assert "suppress: DS-013 by file and DS-014 by line, reasons kept" "$TMP/sup.json" "not of('DS-013') and not of('DS-014') and sorted((x['id'], x['reason'][:4]) for x in d['suppressed'] if x['id'] in ('DS-013', 'DS-014')) == [('DS-013', 'the '), ('DS-013', 'the '), ('DS-014', 'kept')]"
+
+# --- component inventory (--inventory)
 mkdir -p "$TMP/lonely/scripts"
 cp "$CHECK" "$TMP/lonely/scripts/check_design_system.py"
+before="$(checksum "$FIX/violations")"
+run "$FIX/violations" --inventory --json > "$TMP/i.json"; rc=$?
+[ $rc = 0 ] && pass "inventory: exit 0" || bad "inventory: exit 0 (got $rc)"
+[ "$before" = "$(checksum "$FIX/violations")" ] && pass "inventory: read-only" || bad "inventory: read-only"
+
+# inv <name> <inventory-json> <python-expression over d (the document), by (name -> component) and params(name)>
+inv() {
+  local name="$1" file="$2" expr="$3"
+  if python3 -I - "$file" "$expr" <<'PYEOF'
+import json, sys
+d = json.load(open(sys.argv[1]))
+by = dict((c['name'], c) for c in d['components'])
+def params(n):
+    return [(p['name'], p['type'], p['required']) for p in by[n]['params']]
+ok = eval(sys.argv[2])
+if not ok:
+    sys.stderr.write('    expression was false: %s\n' % sys.argv[2])
+    sys.stderr.write('    document: %s\n' % json.dumps(d)[:1200])
+sys.exit(0 if ok else 1)
+PYEOF
+  then pass "$name"; else bad "$name"; fi
+}
+inv "inventory JSON: schema and keys" "$TMP/i.json" "d['schema'] == 'flutter-pro-skills/component-inventory@1' and set(d) == {'schema','root','package','layer','components','families','findings','stats'} and set(d['stats']) == {'files','components','with_design_name'}"
+inv "inventory JSON: component keys" "$TMP/i.json" "all(set(c) == {'name','file','line','design','summary','family','covers','wraps','variants','params','constructors','used_in'} for c in d['components'])"
+inv "inventory: layer found by path" "$TMP/i.json" "d['layer'] == {'dirs': ['lib/core/design_system'], 'source': 'found by path'}"
+inv "inventory: AppButton with file, line and doc" "$TMP/i.json" "list(by) == ['AppButton'] and by['AppButton']['file'] == '$B' and by['AppButton']['line'] == 7 and by['AppButton']['summary'] == 'The one button every screen composes.'"
+inv "inventory: design name from the /// Design: line" "$TMP/i.json" "by['AppButton']['design'] == 'Button' and d['stats']['with_design_name'] == 1"
+inv "inventory: variants from the enum" "$TMP/i.json" "by['AppButton']['variants'] == [{'param': 'variant', 'enum': 'AppButtonVariant', 'values': ['primary', 'secondary', 'danger']}]"
+inv "inventory: parameters with types and required flags, key left out" "$TMP/i.json" "params('AppButton') == [('label', 'String', True), ('onPressed', 'VoidCallback?', True), ('variant', 'AppButtonVariant', False), ('busy', 'bool', False)] and by['AppButton']['params'][3]['default'] == 'false'"
+inv "inventory: named constructors, wrapped widgets, kind covered" "$TMP/i.json" "by['AppButton']['constructors'] == ['danger'] and 'FilledButton' in by['AppButton']['wraps'] and by['AppButton']['covers'] == 'button' and d['families'] == {'button': ['AppButton']}"
+inv "inventory: usage counted outside the layer" "$TMP/i.json" "by['AppButton']['used_in'] == 1"
+inv "inventory: carries the DS-013/014 findings" "$TMP/i.json" "sorted(f['id'] for f in d['findings']) == ['DS-013', 'DS-014']"
+run "$FIX/violations" --inventory > "$TMP/i.txt"
+head -1 "$TMP/i.txt" | grep -q '^== COMPONENT INVENTORY$' && grep -q '^  layer: lib/core/design_system (found by path)$' "$TMP/i.txt" && grep -q '^  components: 1 (1 with a design name); kinds covered: button$' "$TMP/i.txt" && pass "inventory text: header lines" || bad "inventory text: header lines"
+grep -q "^  AppButton  $B:7   used in 1 file$" "$TMP/i.txt" && grep -q '^      design: Button$' "$TMP/i.txt" && grep -q '^      variants (variant): primary, secondary, danger$' "$TMP/i.txt" && grep -q '^      params: label\* String, onPressed\* VoidCallback?, busy bool = false$' "$TMP/i.txt" && grep -q '^      constructors: .danger$' "$TMP/i.txt" && pass "inventory text: component block" || bad "inventory text: component block"
+grep -q '^  duplicates outside the layer (DS-014): 1$' "$TMP/i.txt" && grep -q '^  files that build a raw widget beside a component (DS-013): 1$' "$TMP/i.txt" && pass "inventory text: duplicates and raw widgets" || bad "inventory text: duplicates and raw widgets"
+run "$FIX/violations" --inventory --brief > "$TMP/i.brief"
+[ "$(sed -n 2p "$TMP/i.brief")" = 'AppButton(label*, onPressed*, variant: primary|secondary|danger, busy) .danger  design: Button' ] && [ "$(wc -l < "$TMP/i.brief" | tr -d ' ')" = 2 ] && pass "inventory --brief: one line per component" || bad "inventory --brief: one line per component"
+run "$FIX/violations" --inventory --markdown > "$TMP/i.md"
+grep -q '^| Component | Design name | Variants | Parameters (\* = required) | Wraps | Files using it | File |$' "$TMP/i.md" && grep -q '^| `AppButton` `.danger` | Button | variant: primary, secondary, danger | label\* String, onPressed\* VoidCallback?, busy bool | ' "$TMP/i.md" && pass "inventory --markdown: table" || bad "inventory --markdown: table"
+run "$FIX/violations" --inventory --json --components lib/features/orders/presentation/widget > "$TMP/i2.json"
+inv "--components: the declared folder is the layer" "$TMP/i2.json" "d['layer'] == {'dirs': ['lib/features/orders/presentation/widget'], 'source': 'declared (--components)'} and sorted(by) == ['CancelOrderButton', 'OrderActions', 'PromoBanner', 'ReorderButton'] and d['findings'] == []"
+run "$FIX/notheme" --inventory > "$TMP/i0.txt"; rc=$?
+[ $rc = 0 ] && grep -q '^  layer: none$' "$TMP/i0.txt" && grep -q 'no shared components found' "$TMP/i0.txt" && grep -q -- '--components <dir>' "$TMP/i0.txt" && pass "inventory: no layer says where it looked" || bad "inventory: no layer says where it looked"
+run "$FIX/notheme" --inventory --brief | grep -q '^no shared components found' && pass "inventory --brief: no layer" || bad "inventory --brief: no layer"
+run "$FIX/clean" --markdown >/dev/null 2>&1; rc=$?
+[ $rc = 2 ] && pass "exit 2: --markdown without --inventory" || bad "exit 2: --markdown without --inventory (got $rc)"
+run "$FIX/clean" --inventory --json --brief >/dev/null 2>&1; rc=$?
+[ $rc = 2 ] && pass "exit 2: two output formats" || bad "exit 2: two output formats (got $rc)"
+python3 -I "$TMP/lonely/scripts/check_design_system.py" "$FIX/violations" --inventory --brief 2>/dev/null | grep -q '^AppButton(' && pass "inventory: works without the arch_check sibling" || bad "inventory: works without the arch_check sibling"
+
+# --- the optional session hook (scripts/components-hook.sh)
+HOOK="$SKILL/scripts/components-hook.sh"
+bash "$HOOK" "$FIX/violations" > "$TMP/h.txt"; rc=$?
+[ $rc = 0 ] && grep -q '^This Flutter project has shared components' "$TMP/h.txt" && grep -q '^AppButton(label\*, onPressed\*, variant: primary|secondary|danger, busy)' "$TMP/h.txt" && pass "hook: prints the rule and the components" || bad "hook: prints the rule and the components"
+[ -z "$(bash "$HOOK" "$FIX/notheme")" ] && pass "hook: silent without a component layer" || bad "hook: silent without a component layer"
+out="$(bash "$HOOK" "$TMP/nolib-hook-missing" 2>&1)"; rc=$?
+[ $rc = 0 ] && [ -z "$out" ] && pass "hook: silent and exit 0 outside a Flutter project" || bad "hook: silent and exit 0 outside a Flutter project"
+CLAUDE_PROJECT_DIR="$FIX/violations" bash "$HOOK" | grep -q '^AppButton(' && pass "hook: takes the project from the environment" || bad "hook: takes the project from the environment"
+FPS_COMPONENTS=lib/features/orders/presentation/widget bash "$HOOK" "$FIX/violations" | grep -q '^ReorderButton(' && pass "hook: FPS_COMPONENTS declares the folder" || bad "hook: FPS_COMPONENTS declares the folder"
+
+# --- fallback without the flutter-architecture sibling
 python3 -I "$TMP/lonely/scripts/check_design_system.py" "$FIX/violations" --json > "$TMP/fb.json"
 assert "fallback: says it used path-based classification" "$TMP/fb.json" "d['classification'].startswith('path-based fallback')"
-assert "fallback: every rule still fires" "$TMP/fb.json" "ids == {'DS-%03d' % i for i in range(1, 13)}"
+assert "fallback: every rule still fires" "$TMP/fb.json" "ids == {'DS-%03d' % i for i in range(1, 15)}"
 assert "fallback: profile detected from pubspec/folders" "$TMP/fb.json" "d['profile']['presentation'] == 'mvn' and d['profile']['source'].startswith('fallback')"
 python3 -I "$TMP/lonely/scripts/check_design_system.py" "$FIX/violations" | grep -q '^  classification: path-based fallback' && pass "fallback: text output says so" || bad "fallback: text output says so"
 python3 -I "$TMP/lonely/scripts/check_design_system.py" "$FIX/clean" --json > "$TMP/fbc.json"
@@ -175,6 +262,23 @@ assert "calib lichess: copyWith(extensions: unresolved) means no DS-005" "$TMP/k
 assert "calib lichess: forwarded brightness is not DS-009, a branch is" "$TMP/k8.json" "files('DS-009') == ['lib/src/widgets/side_indicator.dart']"
 run "$FIX/calib_samples_m3demo" --json > "$TMP/k9.json"
 assert "calib samples m3 demo: app root resolving ThemeMode.system is not DS-009" "$TMP/k9.json" "files('DS-009') == ['lib/src/buttons.dart']"
+
+run "$FIX/calib_lichess_components" --json > "$TMP/k10.json"
+assert "calib lichess components: one-off widgets in the shared folder are not the generic ListTile/Card" "$TMP/k10.json" "not [f for f in d['findings'] if 'game_list_screen' in f['file']] and 'DS-014' not in ids and d['stats']['components'] == 3"
+assert "calib lichess components: a raw Dialog beside a wrapper of AlertDialog is fine; the raw AlertDialog is DS-013 (TP)" "$TMP/k10.json" "[(f['file'], f['line']) for f in of('DS-013')] == [('lib/src/view/game/resign_dialog.dart', 6)] and 'PlatformAlertDialog' in of('DS-013')[0]['evidence']"
+run "$FIX/calib_lichess_components" --inventory --json > "$TMP/k10i.json"
+inv "calib lichess components: primary-constructor parameters are read" "$TMP/k10i.json" "params('PlatformAlertDialog') == [('title', 'Widget?', False), ('content', 'Widget?', False), ('actions', 'List<Widget>?', False), ('scrollable', 'bool', False)] and params('StatCard') == [('stat', 'String', True), ('child', 'Widget?', False)]"
+cp -R "$FIX/calib_lichess_components" "$TMP/tagged"
+python3 -I - "$TMP/tagged/lib/src/widgets/rating_list_tile.dart" <<'PYEOF'
+import sys
+p = sys.argv[1]
+t = open(p).read().replace('class const StatCard(', '/// Design: Stat card\nclass const StatCard(')
+open(p, 'w').write(t)
+PYEOF
+run "$TMP/tagged" --json > "$TMP/k10t.json"
+assert "a /// Design: line declares a component, so the raw Card becomes DS-013" "$TMP/k10t.json" "[(f['file'], f['line']) for f in of('DS-013')] == [('lib/src/view/game/game_list_screen.dart', 11), ('lib/src/view/game/resign_dialog.dart', 6)]"
+run "$FIX/calib_immich_settings_prefix" --json > "$TMP/k11.json"
+assert "calib immich: a domain word on three kinds (SettingsCard, SettingsSwitchListTile...) is not a system prefix" "$TMP/k11.json" "d['findings'] == [] and d['stats']['components'] == 3"
 
 [ $fail = 0 ] && echo "ALL flutter-design-system TESTS PASSED" || echo "flutter-design-system: SOME TESTS FAILED"
 exit $fail

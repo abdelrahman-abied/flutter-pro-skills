@@ -3,6 +3,7 @@
 
 Usage:
   python3 -I check_design_system.py <project-root> [--json] [--files <list>] [--profile <p>] [--max n]
+  python3 -I check_design_system.py <project-root> --inventory [--json | --markdown | --brief]
 
   --files    a file listing relative paths (one per line), or a comma-separated list.
              The whole project is still analysed (token scales, theme registrations and
@@ -10,6 +11,15 @@ Usage:
              are reported.
   --profile  auto|mvn|mvvm|bloc|mvc|getx|provider|riverpod|setstate (default auto).
   --max      example locations per rule in text mode (default 5).
+  --components  the folder(s) that hold the shared components, relative to the project root
+             (comma-separated). Without it the component layer is found by path: design_system/,
+             components/, ui_kit/, core|common|shared|app/.../widgets/, lib/widgets/, lib/ui/core/.
+  --inventory   print the shared components instead of the findings: each component's design
+             name, variants, constructor parameters, the Material widgets it wraps and how many
+             files use it. Read it before writing a screen, so the screen composes what exists.
+             --json gives schema flutter-pro-skills/component-inventory@1, --markdown a table
+             to share with a designer, --brief one line per component (for a session hook or
+             the project instructions file).
 
 Rules (details, false positives and fixes: references/rules.md):
   DS-001 raw-color-in-widget              DS-007 theme-extension-mutable
@@ -18,9 +28,11 @@ Rules (details, false positives and fixes: references/rules.md):
   DS-004 magic-radius                     DS-010 fresh-theme-in-subtree
   DS-005 theme-extension-not-registered   DS-011 visual-token-in-logic
   DS-006 theme-extension-lerp-missing     DS-012 google-fonts-runtime-fetching
+  DS-013 raw-widget-beside-component      DS-014 duplicate-component
 
 The checker is app-aware: DS-003/004 only fire when the project has its own spacing or
-radius scale, and DS-001/002 drop to info when the project has no theme at all.
+radius scale, DS-013/014 only when the component layer has a component for that kind of
+widget, and DS-001/002 drop to info when the project has no theme at all.
 Literal rules report one finding per file (the first hit, with a count).
 
 Profile and per-file roles come from ../flutter-architecture/scripts/arch_check.py
@@ -84,6 +96,14 @@ RULES = {
                'google_fonts downloads fonts at runtime by default: release builds call fonts.gstatic.com '
                '(a privacy and offline problem). Bundle the font files and set '
                'GoogleFonts.config.allowRuntimeFetching = false.'),
+    'DS-013': ('raw-widget-beside-component', 'low',
+               'The project has a shared component for this kind of widget, but this file builds the raw '
+               'Material widget. Compose the component, so a design change lands in one place. If the '
+               'component lacks this look, add a variant to it.'),
+    'DS-014': ('duplicate-component', 'medium',
+               'A widget outside the component layer wraps the raw Material widget that a shared component '
+               'already wraps, and does not use that component: a second component for the same job. '
+               'Compose the shared one, or move this into the component layer as a variant.'),
 }
 
 FIX_BY_PROFILE = {
@@ -263,7 +283,8 @@ class DartFile(object):
                 stack.pop()
             self.parent[o] = stack[-1] if stack else None
             stack.append(o)
-        self.role, self.layer = 'other', 'other'
+        self.role, self.layer, self.feature = 'other', 'other', None
+        self.is_component_file = False
         self.classes = []          # (name, open, close, header)
         self.funcs = []            # (name, header_start, body_open, body_close, is_async)
         self.suppress_line = {}    # line -> {id: reason}
@@ -334,6 +355,14 @@ class DartFile(object):
             if c[1] < pos < c[2] and (best is None or c[1] > best[1]):
                 best = c
         return best
+
+    def innermost_brace(self, pos):
+        """The '{' of the innermost block that encloses pos, or None at the top level."""
+        k = bisect.bisect_right(self.brace_opens, pos) - 1
+        b = self.brace_opens[k] if k >= 0 else None
+        while b is not None and self.braces[b] < pos:
+            b = self.parent[b]
+        return b
 
     def func_named(self, name, cls=None):
         for f in self.funcs:
@@ -574,12 +603,278 @@ def numeric_value(member):
     return float(mm.group(1)) if mm else None
 
 
-class Model(object):
-    """Project-wide facts: token scales, theme constructions, ThemeExtensions."""
+# ---------------------------------------------------------------------------------------- components
 
-    def __init__(self, files, pubspec):
+# Material/Cupertino widgets a design-system component usually wraps, grouped by the job they do.
+FAMILIES = {
+    'button': ('ElevatedButton', 'FilledButton', 'OutlinedButton', 'TextButton', 'CupertinoButton',
+               'MaterialButton', 'RawMaterialButton'),
+    'icon_button': ('IconButton',),
+    'fab': ('FloatingActionButton',),
+    'text_field': ('TextField', 'TextFormField', 'CupertinoTextField', 'CupertinoTextFormFieldRow'),
+    'search': ('SearchBar', 'SearchAnchor', 'CupertinoSearchTextField'),
+    'card': ('Card',),
+    'chip': ('Chip', 'ChoiceChip', 'FilterChip', 'InputChip', 'ActionChip', 'RawChip'),
+    'dialog': ('AlertDialog', 'SimpleDialog', 'Dialog', 'CupertinoAlertDialog'),
+    'switch': ('Switch', 'SwitchListTile', 'CupertinoSwitch'),
+    'checkbox': ('Checkbox', 'CheckboxListTile', 'CupertinoCheckbox'),
+    'radio': ('Radio', 'RadioListTile', 'CupertinoRadio'),
+    'list_tile': ('ListTile', 'CupertinoListTile'),
+    'app_bar': ('AppBar', 'CupertinoNavigationBar'),
+    'sliver_app_bar': ('SliverAppBar', 'CupertinoSliverNavigationBar'),
+    'nav_bar': ('NavigationBar', 'BottomNavigationBar', 'CupertinoTabBar'),
+    'tab_bar': ('TabBar',),
+    'progress': ('CircularProgressIndicator', 'LinearProgressIndicator', 'CupertinoActivityIndicator',
+                 'RefreshProgressIndicator'),
+    'badge': ('Badge',),
+    'avatar': ('CircleAvatar',),
+    'divider': ('Divider', 'VerticalDivider'),
+    'snack_bar': ('SnackBar',),
+    'slider': ('Slider', 'CupertinoSlider'),
+    'dropdown': ('DropdownButton', 'DropdownButtonFormField', 'DropdownMenu'),
+    'segmented': ('SegmentedButton', 'CupertinoSegmentedControl', 'CupertinoSlidingSegmentedControl'),
+    'bottom_sheet': ('BottomSheet',),
+}
+RAW_FAMILY = dict((w, fam) for fam, ws in FAMILIES.items() for w in ws)
+RAW_RE = re.compile(r'(?<![\w$.])(?:const\s+)?(' + '|'.join(sorted(RAW_FAMILY, key=len, reverse=True)) +
+                    r')(?![\w$])\s*(?:<[^<>(){};]*>\s*)?(?:\.\s*([A-Za-z_]\w*)\s*)?\(')
+RAW_STATIC = ('styleFrom', 'divideTiles', 'of', 'maybeOf', 'defaultStyleOf', 'themeStyleOf')
+# What a component's own name says it is. First match wins, so the longer suffixes come first.
+NAME_FAMILY = [(re.compile(rx + '$'), fam) for rx, fam in (
+    (r'IconButton', 'icon_button'),
+    (r'(?:FloatingActionButton|Fab|FAB)', 'fab'),
+    (r'(?:SegmentedButton|SegmentedControl|Segmented)', 'segmented'),
+    (r'(?:RadioButton|Radio)', 'radio'),
+    (r'(?:DropdownButton|Dropdown|DropDown|Select)', 'dropdown'),
+    (r'(?:Button|Btn)', 'button'),
+    (r'(?:SearchBar|SearchField|SearchInput|SearchBox)', 'search'),
+    (r'(?:TextField|TextFormField|TextInput|InputField|FormField|Field|Input)', 'text_field'),
+    (r'Card', 'card'),
+    (r'(?:Chip|Tag|Pill)', 'chip'),
+    (r'Dialog', 'dialog'),
+    (r'(?:Switch|Toggle)', 'switch'),
+    (r'(?:Checkbox|CheckBox)', 'checkbox'),
+    (r'(?:ListTile|Tile|ListItem)', 'list_tile'),
+    (r'(?:BottomNavigationBar|BottomNavBar|BottomBar|NavigationBar|BottomNav)', 'nav_bar'),
+    (r'SliverAppBar', 'sliver_app_bar'),
+    (r'(?:AppBar|TopBar|Toolbar)', 'app_bar'),
+    (r'(?:TabBar|Tabs)', 'tab_bar'),
+    (r'(?:ProgressIndicator|LoadingIndicator|Loader|Spinner|Progress|Loading)', 'progress'),
+    (r'Badge', 'badge'),
+    (r'Avatar', 'avatar'),
+    (r'(?:Divider|Separator)', 'divider'),
+    (r'(?:SnackBar|Snackbar|Toast)', 'snack_bar'),
+    (r'Slider', 'slider'),
+    (r'(?:BottomSheet|Sheet)', 'bottom_sheet'),
+)]
+COMPONENT_BASE_RE = re.compile(r'\bextends\s+(?:\w+\s*\.\s*)?(?!Inherited)(StatelessWidget|StatefulWidget|'
+                               r'ConsumerWidget|ConsumerStatefulWidget|HookWidget|HookConsumerWidget|'
+                               r'StatelessHookWidget|StatefulHookConsumerWidget|GetView|GetWidget|\w*Widget)\b')
+FEATURE_PATH_RE = re.compile(r'(?i)(?:^|/)(?:features?|modules?)/[^/]+/')
+COMPONENT_PATH_RE = re.compile(
+    r'(?i)(?:^|/)(?:design_?system|ui_?kit|components?|common_widgets|shared_widgets|ui_components|core_ui|'
+    r'common|shared)(?=/)'
+    r'|(?:^|/)(?:core|app)/(?:[^/]+/)*?(?:widgets?|ui)(?=/)'
+    r'|^lib/(?:src/)?widgets?(?=/)'
+    r'|^lib/ui/core(?=/)')
+DS_PACKAGE_RE = re.compile(r'(?i)(?:design_?system|ui_?kit|components|(?:^|_)ui$)')
+SLOT_PARAMS = ('child', 'children', 'body', 'content')
+# Kinds whose members are variants of one control: an AppButton that wraps FilledButton also stands
+# in for a raw TextButton. Elsewhere (Dialog vs AlertDialog, a spinner vs a progress bar) only the
+# widget the component really wraps counts.
+LOOSE_FAMILIES = ('button', 'text_field')
+# Name prefixes that mark "the app's own version of a Material widget": AppButton, PlatformAppBar.
+SYSTEM_PREFIXES = {'App', 'Ds', 'DS', 'Base', 'Custom', 'Common', 'Core', 'Ui', 'UI', 'Kit', 'My', 'Brand',
+                   'Platform', 'Adaptive', 'Default', 'Generic', 'Primary', 'Secondary', 'Tertiary', 'Styled',
+                   'Themed', 'Design', 'Shared'}
+PACKAGE_STOP_WORDS = {'app', 'mobile', 'flutter', 'client', 'the', 'and', 'example', 'demo', 'test'}
+DESIGN_TAG_RE = re.compile(r'(?i)^(?:design|figma)(?:\s+name)?\s*:\s*(.+)$')
+
+
+RAW_BY_LENGTH = sorted(RAW_FAMILY, key=len, reverse=True)
+
+
+def family_tail(name):
+    """(stem, family): AppTextField -> ('App', 'text_field'), OrderSummaryCard -> ('OrderSummary', 'card').
+
+    The tail is a Material widget name (AlertDialog, TextButton) when the name ends in one, else a
+    plain noun (Button, Card, Loader). Family is None when the name says nothing."""
+    for w in RAW_BY_LENGTH:
+        if name.endswith(w) and len(name) > len(w) and not name[len(name) - len(w) - 1].isupper():
+            return name[:len(name) - len(w)], RAW_FAMILY[w]
+    for rx, fam in NAME_FAMILY:
+        mm = rx.search(name)
+        if mm:
+            return name[:mm.start()], fam
+    return name, None
+
+
+def name_family(name):
+    return family_tail(name)[1]
+
+
+def camel_words(stem):
+    return re.findall(r'[A-Z]+(?![a-z0-9])|[A-Z][a-z0-9]*|[a-z0-9]+', stem)
+
+
+def raw_calls(df, spans):
+    """(pos, widget, family) for every raw Material/Cupertino widget built inside the spans."""
+    out = []
+    for s, e in spans:
+        for mm in RAW_RE.finditer(df.masked, s, e):
+            if mm.group(2) in RAW_STATIC:
+                continue
+            out.append((mm.start(1), mm.group(1), RAW_FAMILY[mm.group(1)]))
+    return out
+
+
+def widget_spans_of(df, name, o, c):
+    """The class body plus the body of its State class (StatefulWidget builds there)."""
+    spans = [(o, c)]
+    for n2, o2, c2, h2 in df.classes:
+        if re.search(r'\bextends\s+\w*State\s*<\s*' + re.escape(name) + r'\s*>', h2):
+            spans.append((o2, c2))
+    return spans
+
+
+def enum_values(df, o, c):
+    m = df.masked
+    out, depth, start, i = [], 0, o + 1, o + 1
+    while i <= c:
+        ch = m[i]
+        if ch in '([{<':
+            depth += 1
+        elif ch in ')]>' or (ch == '}' and i != c):
+            depth -= 1
+        if depth == 0 and (ch in ',;' or i == c):
+            vm = re.match(r'\s*(?:@\w+(?:\([^()]*\))?\s*)*([A-Za-z_$][\w$]*)', m[start:i])
+            if vm:
+                out.append(vm.group(1))
+            if ch == ';' or i == c:
+                break
+            start = i + 1
+        i += 1
+    return out
+
+
+def doc_above(df, pos):
+    """The /// lines directly above the declaration at pos (annotations skipped), top to bottom."""
+    ln = df.line_of(pos) - 2                      # index of the line above
+    out = []
+    while ln >= 0:
+        t = df.lines[ln].strip()
+        if t.startswith('///'):
+            out.append(t[3:].strip())
+        elif not t.startswith('@'):
+            break
+        ln -= 1
+    out.reverse()
+    return out
+
+
+def parse_params(df, po, pc, body_span):
+    """Constructor parameters between ( at po and ) at pc: dicts name, type, required, default, named."""
+    m, code = df.masked, df.code
+    segs, depth, angle, mode = [], 0, 0, 'positional'
+    start = i = po + 1
+    while i < pc:
+        ch = m[i]
+        if depth == 0 and ch in '{[' and not m[start:i].strip():
+            mode = 'named' if ch == '{' else 'optional'
+            start = i + 1
+        elif ch in '([{':
+            depth += 1
+        elif ch in ')]}':
+            if depth == 0:
+                segs.append((start, i, mode))
+                start, mode = i + 1, 'positional'
+            else:
+                depth -= 1
+        elif ch == '<' and i > 0 and (m[i - 1].isalnum() or m[i - 1] == '_'):
+            angle += 1
+        elif ch == '>' and angle and m[i - 1] != '=':
+            angle -= 1
+        elif ch == ',' and depth == 0 and angle == 0:
+            segs.append((start, i, mode))
+            start = i + 1
+        i += 1
+    segs.append((start, pc, mode))
+    bo, bc = body_span
+    out = []
+    for s, e, md in segs:
+        txt = ' '.join(code[s:e].split())
+        txt = re.sub(r'^(?:@\w+(?:\s*\([^()]*\))?\s*)+', '', txt)
+        if not txt:
+            continue
+        default = None
+        dm = re.match(r'^(.*?[^=!<>])\s*=(?!=|>)\s*(.+)$', txt)
+        if dm:
+            txt, default = dm.group(1).strip(), dm.group(2).strip()
+        req = md == 'positional'
+        rm = re.match(r'^required\s+(.*)$', txt)
+        if rm:
+            req, txt = True, rm.group(1)
+        txt = re.sub(r'^(?:(?:covariant|final|var)\s+)+', '', txt)
+        tm = re.match(r'^(this|super)\s*\.\s*([A-Za-z_$][\w$]*)$', txt)
+        if tm:
+            name, typ = tm.group(2), ''
+            if tm.group(1) == 'this':
+                fm = re.search(r'\bfinal\s+([^;{}=]+?)\s+' + re.escape(name) + r'\s*[;=]', m[bo:bc])
+                typ = ' '.join(fm.group(1).split()) if fm else ''
+        else:
+            nm = re.match(r'^(.*?)\s*([A-Za-z_$][\w$]*)$', txt)
+            if not nm:
+                continue
+            typ, name = nm.group(1).strip(), nm.group(2)
+        if name == 'key':
+            continue
+        out.append({'name': name, 'type': typ, 'required': req, 'default': default, 'named': md == 'named'})
+    return out
+
+
+def constructors(df, name, o, c, header=''):
+    """(parameters of the unnamed constructor, [public named constructors]) of the class body o..c."""
+    m = df.masked
+    params, named, seen = [], [], False
+    hm = re.search(r'\b' + re.escape(name) + r'\s*(?:<[^<>(){}]*>\s*)?\(', header)
+    if hm:                                         # Dart primary constructor: class const X({...})
+        po = o - len(header) + 1 + hm.end() - 1
+        pc = df.parens.get(po)
+        if pc is not None and pc < o:
+            seen, params = True, parse_params(df, po, pc, (o, c))
+    for mm in re.finditer(r'(?<![\w$.])(?:(?:const|factory)\s+)*' + re.escape(name) +
+                          r'(?:\s*\.\s*([A-Za-z_$][\w$]*))?\s*\(', m[o:c]):
+        pos = o + mm.start()
+        if df.innermost_brace(pos) != o:
+            continue
+        if re.search(r'(?:=|=>|\breturn)\s*$', m[max(o, pos - 30):pos]):
+            continue                               # a call in an initializer, not a declaration
+        po = o + mm.end() - 1
+        pc = df.parens.get(po)
+        if pc is None or not re.match(r'\s*[;:{=]', m[pc + 1:pc + 40]):
+            continue
+        if mm.group(1):
+            if not mm.group(1).startswith('_') and mm.group(1) not in named:
+                named.append(mm.group(1))
+        elif not seen:
+            seen = True
+            params = parse_params(df, po, pc, (o, c))
+    return params, named
+
+
+class Model(object):
+    """Project-wide facts: token scales, theme constructions, ThemeExtensions, shared components."""
+
+    def __init__(self, files, pubspec, declared_dirs=None):
         self.files = files
         self.pubspec = pubspec
+        self.declared_dirs = declared_dirs   # --components: the layer is exactly these folders
+        self.enums = {}              # name -> [values]
+        self.components = []         # dicts: name, file, line, design, summary, family, covers, wraps, ...
+        self.family_components = {}  # family -> [components that stand in for that raw widget]
+        self.component_dirs = []
+        pm = re.search(r'^name\s*:\s*(\w+)', pubspec, re.M)
+        self.ds_package = bool(pm and DS_PACKAGE_RE.search(pm.group(1)))
         self.ext_classes = {}        # name -> (df, pos, open, close)
         self.themes = []             # dicts: df, pos, brightness, ext (set or None if unresolved), label
         self.spacing_scales = []     # (class name, file, values)
@@ -593,6 +888,7 @@ class Model(object):
     def build(self):
         for df in self.files:
             self._file(df)
+        self._components()
         for df in self.files:
             self._themes(df)
         self.has_design_system = bool(self.ext_classes or self.token_classes or self.spacing_scales or
@@ -610,6 +906,11 @@ class Model(object):
         if re.search(r'(?<![\w$.])(?:ThemeData|ColorScheme|CupertinoThemeData)\s*(?:\.\s*\w+\s*)?\(', m) or \
                 EXT_CLASS_RE.search(m):
             self.has_theme = True
+        for mm in ENUM_RE.finditer(m):
+            eo = mm.end() - 1
+            ec = df.braces.get(eo)
+            if ec is not None:
+                self.enums.setdefault(mm.group(1), enum_values(df, eo, ec))
         for name, o, c, header in df.classes:
             em = EXT_CLASS_RE.search(header)
             is_ext = bool(em and not re.search(r'\babstract\b', header.split('class')[0]))
@@ -669,6 +970,140 @@ class Model(object):
             if df.enclosing_func(mm.start()) is None:
                 end = expr_end(m, mm.end())
                 df.exempt.append((mm.start(), end + 1))
+
+    def _layer_root(self, df):
+        """The component-layer folder this file belongs to, or None for feature and app code."""
+        if self.declared_dirs is not None:
+            for d in self.declared_dirs:
+                if df.rel == d or df.rel.startswith(d + '/'):
+                    return d
+            return None
+        if df.feature or FEATURE_PATH_RE.search(df.rel):
+            return None
+        mm = COMPONENT_PATH_RE.search(df.rel)
+        if mm:
+            return df.rel[:mm.end()]
+        return 'lib' if self.ds_package else None
+
+    def _components(self):
+        """Public widget classes in the component layer, with what a screen needs to compose them."""
+        pending, by_name, dirs = [], {}, []
+        for df in self.files:
+            root = self._layer_root(df)
+            df.is_component_file = root is not None
+            if root is None:
+                continue
+            for name, o, c, header in df.classes:
+                if not name or name.startswith('_') or \
+                        not re.match(r'\s*(?:(?:sealed|final|base|interface)\s+)*class\b', header):
+                    continue                    # private, abstract, a mixin or an extension
+                pending.append((df, root, name, o, c, header))
+        for is_second_pass in (False, True):
+            for df, root, name, o, c, header in pending:
+                if name in by_name:
+                    continue
+                parent = None
+                if is_second_pass:
+                    pm = re.search(r'\bextends\s+([A-Za-z_$][\w$]*)', header)
+                    parent = by_name.get(pm.group(1)) if pm else None
+                    if parent is None:
+                        continue
+                elif not COMPONENT_BASE_RE.search(header) or re.search(r'\bextends\s+\w*State\s*<', header):
+                    continue
+                start = o - len(header) + 1
+                nm = re.search(r'\b' + re.escape(name) + r'\b', header)
+                params, named = constructors(df, name, o, c, header)
+                calls = raw_calls(df, widget_spans_of(df, name, o, c))
+                wraps = []
+                for _, w, _f in calls:
+                    if w not in wraps:
+                        wraps.append(w)
+                stem, fam = family_tail(name)
+                design, summary = '', ''
+                for line in doc_above(df, start):
+                    dm = DESIGN_TAG_RE.match(line)
+                    if dm:
+                        design = design or dm.group(1).strip()
+                    elif line and not summary:
+                        summary = line if len(line) <= 120 else line[:117] + '...'
+                variants = []
+                for prm in params:
+                    t = prm['type'].rstrip('?').strip()
+                    if t in self.enums:
+                        variants.append({'param': prm['name'], 'enum': t, 'values': self.enums[t]})
+                comp = {'name': name, 'file': df.rel, 'line': df.line_of(start + (nm.start() if nm else 0)),
+                        'design': design, 'summary': summary, 'family': fam or '', 'covers': '',
+                        'wraps': wraps, 'variants': variants, 'params': params, 'constructors': named,
+                        'used_in': 0}
+                comp['_stem'] = stem
+                comp['_wrap_fams'] = set(f for _, _, f in calls)
+                comp['_parent'] = parent['name'] if parent is not None else ''
+                by_name[name] = comp
+                self.components.append(comp)
+                if root not in dirs:
+                    dirs.append(root)
+        self.components.sort(key=lambda k: (k['file'], k['line']))
+        self.component_dirs = sorted(dirs)
+        self._decide_covers(by_name)
+        for comp in self.components:
+            for k in ('_stem', '_wrap_fams', '_parent'):
+                del comp[k]
+
+    def _decide_covers(self, by_name):
+        """Which components are *the* app version of a kind of widget (and so make DS-013/014 fire).
+
+        A shared folder also holds one-off widgets (SocketPingListTile, BackupInfoCard). Only a
+        component that is plainly generic stands in for the raw widget. Either its name is a system
+        prefix plus the kind (AppButton, PlatformAlertDialog, ImmichTextButton in package immich_ui)
+        and it wraps that widget, or it carries a `/// Design:` line, which declares it."""
+        prefixes = set(SYSTEM_PREFIXES)
+        pm = re.search(r'^name\s*:\s*(\w+)', self.pubspec, re.M)
+        for w in (pm.group(1).split('_') if pm else []):
+            if len(w) >= 3 and w.lower() not in PACKAGE_STOP_WORDS:
+                prefixes.add(w[0].upper() + w[1:])
+        kinds = {}
+        for comp in self.components:
+            words = camel_words(comp['_stem'])
+            if comp['family'] and len(words) == 1:
+                kinds.setdefault(words[0], set()).add(comp['family'])
+        for word, fams in kinds.items():
+            if len(fams) >= 4:                       # one prefix on four kinds of widget: a system prefix
+                prefixes.add(word)
+        for comp in self.components:
+            fam = comp['family']
+            if not fam:
+                continue
+            words = camel_words(comp['_stem'])
+            generic = bool(words) and all(w in prefixes for w in words)
+            if not (generic or comp['design']):
+                continue
+            parent = by_name.get(comp['_parent'])
+            if comp['design'] or fam in comp['_wrap_fams'] or \
+                    (fam == 'card' and any(p_['name'] in SLOT_PARAMS for p_ in comp['params'])) or \
+                    (parent is not None and parent['covers'] == fam):
+                comp['covers'] = fam
+                self.family_components.setdefault(fam, []).append(comp)
+
+    def stand_ins(self, widget):
+        """The shared components a raw widget should have been: [] when the layer has none."""
+        fam = RAW_FAMILY.get(widget)
+        out = []
+        for comp in self.family_components.get(fam, ()):
+            if fam in LOOSE_FAMILIES or widget in comp['wraps'] or \
+                    not [w for w in comp['wraps'] if RAW_FAMILY[w] == fam]:
+                out.append(comp)                  # the last case: a card built from a Container
+        return out
+
+    def count_usage(self):
+        """How many files outside the component layer mention each component."""
+        names = dict((k['name'], k) for k in self.components)
+        if not names:
+            return
+        for df in self.files:
+            if df.is_component_file:
+                continue
+            for n in set(re.findall(r'[A-Za-z_$][\w$]*', df.masked)) & set(names):
+                names[n]['used_in'] += 1
 
     def _scale(self, df, name, o, c, is_ext):
         """Record a spacing or radius scale: >= 3 distinct literal steps (or >= 3 typed fields in a ThemeExtension)."""
@@ -809,7 +1244,8 @@ class Checker(object):
                       'theme_extensions': len(model.ext_classes), 'themes': len(model.themes),
                       'spacing_scale': ', '.join(sorted(set('%s (%s)' % (n, f) for n, f, _ in model.spacing_scales))),
                       'radius_scale': ', '.join(sorted(set('%s (%s)' % (n, f) for n, f, _ in model.radius_scales))),
-                      'design_system': model.has_design_system, 'has_theme': model.has_theme}
+                      'design_system': model.has_design_system, 'has_theme': model.has_theme,
+                      'components': len(model.components), 'component_layer': ', '.join(model.component_dirs)}
 
     # -- reporting
     def add(self, df, rid, pos, evidence, note='', severity=None):
@@ -883,6 +1319,8 @@ class Checker(object):
                 if self.model.radius_scales:
                     self.check_radius(df)
                 self.check_brightness(df)
+                if self.model.family_components and not df.is_component_file:
+                    self.check_components(df)
             if self.is_ui(df):
                 self.check_fresh_theme(df)
             if df.role in ('logic', 'state'):
@@ -1230,6 +1668,50 @@ class Checker(object):
                                (name, bang[0][0].rel, bang[0][0].line_of(bang[0][1]), missing_b)) if bang else
                          'extension<%s>() is null in %s mode' % (name, missing_b), severity=sev)
 
+    # -- DS-013 raw widget beside a component, DS-014 duplicate component
+    def check_components(self, df):
+        model = self.model
+
+        def names(comps):
+            ks = [k['name'] for k in comps]
+            return ', '.join(ks[:3]) + (' (+%d more)' % (len(ks) - 3) if len(ks) > 3 else '')
+        dup_spans = []
+        for name, o, c, header in df.classes:
+            if not name or name.startswith('_') or not COMPONENT_BASE_RE.search(header) or \
+                    re.search(r'\bextends\s+\w*State\s*<', header):
+                continue
+            fam = name_family(name)
+            if fam not in model.family_components:
+                continue
+            spans = widget_spans_of(df, name, o, c)
+            built = [(k, model.stand_ins(k[1])) for k in raw_calls(df, spans) if k[2] == fam]
+            built = [(k, comps) for k, comps in built if comps]
+            if not built:
+                continue
+            body = ' '.join(df.masked[s:e] for s, e in spans)
+            if any(re.search(r'(?<![\w$])' + re.escape(k['name']) + r'(?![\w$])', body)
+                   for k in model.family_components[fam]):
+                continue                        # it composes the shared component
+            (_, widget, _), comps = built[0]
+            start = o - len(header) + 1
+            nm = re.search(r'\b' + re.escape(name) + r'\b', header)
+            self.add(df, 'DS-014', start + (nm.start() if nm else 0),
+                     '%s builds %s; the component layer has %s (%s)' % (name, widget, names(comps),
+                                                                       comps[0]['file']),
+                     'compose %s inside it, or move it into the component layer as a variant' % comps[0]['name'])
+            dup_spans.extend(spans)
+        hits = []
+        for pos, widget, fam in raw_calls(df, [(0, len(df.masked))]):
+            if fam not in model.family_components or in_spans(dup_spans, pos):
+                continue
+            comps = model.stand_ins(widget)
+            if comps:
+                hits.append((pos, '%s(...): the project has %s' % (widget, names(comps))))
+        if hits:
+            self.add_grouped(df, 'DS-013', hits,
+                             'compose the shared component; if it lacks this look, add a variant to it in ' +
+                             ', '.join(model.component_dirs).replace('%', '%%'))
+
     # -- DS-012 google_fonts runtime fetching
     def check_google_fonts(self):
         if not re.search(r'(?m)^\s+google_fonts\s*:', self.model.pubspec):
@@ -1354,24 +1836,29 @@ def read_files_arg(root, arg):
 def usage(msg):
     sys.stderr.write('check_design_system.py: %s\n' % msg)
     sys.stderr.write('usage: python3 -I check_design_system.py <project-root> [--json] [--files <list>] '
-                     '[--profile auto|mvn|mvvm|bloc|mvc|getx|provider|riverpod|setstate] [--max n]\n')
+                     '[--profile auto|mvn|mvvm|bloc|mvc|getx|provider|riverpod|setstate] [--max n] '
+                     '[--components <dir,dir>] [--inventory [--json|--markdown|--brief]]\n')
     sys.exit(2)
 
 
 def parse_args(argv):
-    opts = {'json': False, 'files': None, 'profile': 'auto', 'max': 5, 'root': None}
+    opts = {'json': False, 'files': None, 'profile': 'auto', 'max': 5, 'root': None,
+            'inventory': False, 'markdown': False, 'brief': False, 'components': None}
     i = 0
     while i < len(argv):
         a = argv[i]
-        if a == '--json':
-            opts['json'] = True
-        elif a in ('--files', '--profile', '--max'):
+        if a in ('--json', '--inventory', '--markdown', '--brief'):
+            opts[a[2:]] = True
+        elif a in ('--files', '--profile', '--max', '--components'):
             if i + 1 >= len(argv):
                 usage('%s needs a value' % a)
             v = argv[i + 1]
             i += 1
             if a == '--files':
                 opts['files'] = v
+            elif a == '--components':
+                opts['components'] = [os.path.normpath(x.strip()).replace(os.sep, '/')
+                                      for x in v.split(',') if x.strip()]
             elif a == '--profile':
                 if v not in PROFILES:
                     usage('unknown profile %r' % v)
@@ -1393,10 +1880,128 @@ def parse_args(argv):
         i += 1
     if not opts['root']:
         usage('missing <project-root>')
+    if (opts['markdown'] or opts['brief']) and not opts['inventory']:
+        usage('--markdown and --brief need --inventory')
+    if opts['json'] + opts['markdown'] + opts['brief'] > 1:
+        usage('choose one of --json, --markdown and --brief')
     return opts
 
 
 SKIP_ROLES = ('barrel', 'di')
+INVENTORY_SCHEMA = 'flutter-pro-skills/component-inventory@1'
+
+
+def _signature(comp, with_types):
+    """AppButton(label*, onPressed*, variant: primary|secondary, busy): * marks a required parameter."""
+    variants = dict((v['param'], v) for v in comp['variants'])
+    parts = []
+    for prm in comp['params']:
+        t = prm['name'] + ('*' if prm['required'] else '')
+        if prm['name'] in variants:
+            t += ': ' + '|'.join(variants[prm['name']]['values'])
+        elif with_types and prm['type']:
+            t += ' ' + prm['type']
+        if with_types and prm['default'] is not None and prm['name'] not in variants:
+            t += ' = ' + prm['default']
+        parts.append(t)
+    return '%s(%s)' % (comp['name'], ', '.join(parts))
+
+
+def print_inventory(opts, root, package, model, n_files, findings):
+    comps = model.components
+    source = 'declared (--components)' if model.declared_dirs is not None else \
+        ('design-system package' if model.ds_package and 'lib' in model.component_dirs else 'found by path')
+    families = dict((fam, [k['name'] for k in ks]) for fam, ks in sorted(model.family_components.items()))
+    if opts['json']:
+        sys.stdout.write(json.dumps({
+            'schema': INVENTORY_SCHEMA, 'root': root, 'package': package,
+            'layer': {'dirs': model.component_dirs, 'source': source},
+            'components': comps, 'families': families, 'findings': findings,
+            'stats': {'files': n_files, 'components': len(comps),
+                      'with_design_name': len([k for k in comps if k['design']])},
+        }, indent=2) + '\n')
+        return 0
+    where = ', '.join(model.component_dirs)
+    hint = 'no shared components found. Looked for design_system/, components/, ui_kit/, ' \
+           'core|common|shared|app/.../widgets/, lib/widgets/ and lib/ui/core/. If they live elsewhere, ' \
+           'pass --components <dir>'
+    if opts['brief']:
+        if not comps:
+            sys.stdout.write(hint + '\n')
+            return 0
+        out = ['shared components in %s (compose these; * = required):' % where]
+        for k in comps:
+            line = _signature(k, False)
+            if k['constructors']:
+                line += ' ' + ' '.join('.' + n for n in k['constructors'])
+            if k['design']:
+                line += '  design: ' + k['design']
+            out.append(line)
+        sys.stdout.write('\n'.join(out) + '\n')
+        return 0
+    if opts['markdown']:
+        def cell(t):
+            return (t or '').replace('|', '\\|')
+        out = ['# Components', '',
+               'Generated by `check_design_system.py --inventory --markdown` from `%s`. Do not edit it by '
+               'hand: change the component, or its `/// Design:` line, and generate it again.' % (where or 'lib/'),
+               '', '| Component | Design name | Variants | Parameters (* = required) | Wraps | Files using it | File |',
+               '|---|---|---|---|---|---|---|']
+        for k in comps:
+            variants = '; '.join('%s: %s' % (v['param'], ', '.join(v['values'])) for v in k['variants'])
+            vnames = set(v['param'] for v in k['variants'])
+            params = ', '.join('%s%s%s' % (p_['name'], '*' if p_['required'] else '',
+                                           (' ' + p_['type']) if p_['type'] else '')
+                               for p_ in k['params'] if p_['name'] not in vnames)
+            ctors = ''.join(' `.%s`' % n for n in k['constructors'])
+            out.append('| `%s`%s | %s | %s | %s | %s | %d | `%s` |' % (
+                k['name'], ctors, cell(k['design']), cell(variants), cell(params), cell(', '.join(k['wraps'])),
+                k['used_in'], k['file']))
+        if not comps:
+            out.append('| (none) | | | | | | |')
+        sys.stdout.write('\n'.join(out) + '\n')
+        return 0
+    out = ['== COMPONENT INVENTORY',
+           '  layer: %s' % ('%s (%s)' % (where, source) if comps else 'none'),
+           '  components: %d (%d with a design name); kinds covered: %s' % (
+               len(comps), len([k for k in comps if k['design']]), ', '.join(sorted(families)) or 'none')]
+    if not comps:
+        out.append('  ' + hint)
+    for k in comps:
+        out.append('  %s  %s:%d   used in %d file%s' % (k['name'], k['file'], k['line'], k['used_in'],
+                                                        '' if k['used_in'] == 1 else 's'))
+        if k['design']:
+            out.append('      design: %s' % k['design'])
+        if k['summary']:
+            out.append('      doc: %s' % k['summary'])
+        if k['wraps']:
+            out.append('      wraps: %s' % ', '.join(k['wraps']))
+        for v in k['variants']:
+            out.append('      variants (%s): %s' % (v['param'], ', '.join(v['values'])))
+        vnames = set(v['param'] for v in k['variants'])
+        rest = [p_ for p_ in k['params'] if p_['name'] not in vnames]
+        if rest:
+            out.append('      params: %s' % ', '.join(
+                '%s%s%s%s' % (p_['name'], '*' if p_['required'] else '', (' ' + p_['type']) if p_['type'] else '',
+                              (' = ' + p_['default']) if p_['default'] is not None else '') for p_ in rest))
+        if k['constructors']:
+            out.append('      constructors: %s' % ', '.join('.' + n for n in k['constructors']))
+    dups = [f for f in findings if f['id'] == 'DS-014']
+    raws = [f for f in findings if f['id'] == 'DS-013']
+    if dups:
+        out.append('  duplicates outside the layer (DS-014): %d' % len(dups))
+        for f in dups[:opts['max']]:
+            out.append('      %s:%d  %s' % (f['file'], f['line'], f['evidence']))
+        if len(dups) > opts['max']:
+            out.append('      ... %d more' % (len(dups) - opts['max']))
+    if raws:
+        out.append('  files that build a raw widget beside a component (DS-013): %d' % len(raws))
+        for f in raws[:opts['max']]:
+            out.append('      %s:%d  %s' % (f['file'], f['line'], f['evidence']))
+        if len(raws) > opts['max']:
+            out.append('      ... %d more' % (len(raws) - opts['max']))
+    sys.stdout.write('\n'.join(out) + '\n')
+    return 0
 
 
 def main(argv):
@@ -1442,6 +2047,7 @@ def main(argv):
             continue
         if a:
             df.layer, df.role = a.get('layer') or 'other', a.get('role') or 'other'
+            df.feature = a.get('feature') or None
         else:
             df.layer, df.role = classify_fallback(rel)
         if df.role in SKIP_ROLES:
@@ -1456,7 +2062,7 @@ def main(argv):
     else:
         profile, psource = detect_profile_fallback(pubspec, rels), 'fallback detection from pubspec and folders'
 
-    model = Model(files, pubspec)
+    model = Model(files, pubspec, opts['components'])
     model.build()
     ck = Checker(files, profile, model)
     if files:
@@ -1471,6 +2077,10 @@ def main(argv):
     stats = dict(ck.stats)
     stats['files'] = len(files)
     stats['reported_scope'] = 'files list (%d)' % len(only) if only is not None else 'all'
+    if opts['inventory']:
+        model.count_usage()
+        return print_inventory(opts, root, package, model, len(files),
+                               [f for f in findings if f['id'] in ('DS-013', 'DS-014')])
     report = {
         'schema': SCHEMA, 'root': root, 'package': package,
         'profile': {'presentation': profile, 'source': psource},
@@ -1487,7 +2097,10 @@ def main(argv):
            '  classification: %s' % classification,
            '  scanned: %d files, %d themes, %d theme extensions, design tokens: %s' %
            (len(files), stats['themes'], stats['theme_extensions'], 'yes' if stats['design_system'] else 'no'),
-           '  scales: spacing %s; radius %s' % (stats['spacing_scale'] or 'none', stats['radius_scale'] or 'none')]
+           '  scales: spacing %s; radius %s' % (stats['spacing_scale'] or 'none', stats['radius_scale'] or 'none'),
+           '  components: %s' % ('%d in %s (list them with --inventory)' % (stats['components'],
+                                                                           stats['component_layer'])
+                                 if stats['components'] else 'none found')]
     groups, index = [], {}
     for f in findings:
         k = (f['id'], f['severity'])

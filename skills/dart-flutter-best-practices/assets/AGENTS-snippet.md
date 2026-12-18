@@ -17,6 +17,11 @@
   Role suffixes: [`XView`, `XNotifier`, `XState`, `XUseCase`, `XRepository`/`XRepositoryImpl`].
 - Locals: [`final` unless reassigned | `var` everywhere]. Imports: [relative inside lib/ | `package:` only].
 - Constants: lowerCamelCase (`defaultPadding`), no `k` prefix. [Delete this line if the repo uses `kFoo`.]
+- UI: before writing or changing any widget, use the `flutter-design-system`
+  skill, run its component inventory and compose the shared components in
+  [`lib/core/design_system/components`]. Map each element of a design to REUSE,
+  CHANGE or NEW, and change the design system before the screen. [Delete this
+  line if the repo has no shared components.]
 - Before saying a change is done, run `dart format <changed files>` and
   `flutter analyze` (or `dart analyze`) with zero new issues. Never add
   `// ignore:` without a reason comment.

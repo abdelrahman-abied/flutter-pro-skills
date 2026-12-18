@@ -4,7 +4,7 @@ description: Hub for writing idiomatic Dart and Flutter code - Effective Dart, t
 license: MIT
 metadata:
   author: abdelrahman-abied
-  version: "1.7.3"
+  version: "1.8.0"
   suite: flutter-pro-skills
 ---
 
@@ -69,7 +69,7 @@ missing, say so and carry on with Effective Dart and this file.
 | API calls and the HTTP client: Dio/http/retrofit setup, timeouts, interceptors, DTOs and JSON, pagination, cancellation, retry, WebSockets | `flutter-networking` | `../flutter-networking/SKILL.md` |
 | Firebase: init, Auth, Firestore queries and listeners, security rules, App Check, FCM, Crashlytics, Remote Config, emulators | `flutter-firebase` | `../flutter-firebase/SKILL.md` |
 | Native code: platform channels, Pigeon, FFI, platform views, writing a plugin, runtime permissions, background isolates | `flutter-platform-integration` | `../flutter-platform-integration/SKILL.md` |
-| Design tokens, `ThemeData`/`ColorScheme`, `ThemeExtension`, shared components, dark mode, raw colours or sizes in feature code | `flutter-design-system` | `../flutter-design-system/SKILL.md` |
+| Design tokens, `ThemeData`/`ColorScheme`, `ThemeExtension`, shared components, dark mode, raw colours or sizes in feature code; a screen built from a design (Figma, a mock-up), reusing or changing the project's components | `flutter-design-system` | `../flutter-design-system/SKILL.md` |
 | Phones, tablets, foldables, desktop and web from one codebase: size classes and breakpoints, list-detail, navigation bar vs rail, orientation, hover/keyboard input, `dart:io Platform` on web | `flutter-adaptive-layout` | `../flutter-adaptive-layout/SKILL.md` |
 | Accessibility: `Semantics`, labels, tap targets, contrast, text scale, focus order, screen-reader tests | `flutter-accessibility` | `../flutter-accessibility/SKILL.md` |
 | Shipping the app: flavors and environments, signing, versioning, store requirements, CI/CD (GitHub Actions, Codemagic, Fastlane) | `flutter-release` | `../flutter-release/SKILL.md` |
@@ -134,7 +134,9 @@ Spend a minute on these before you write a line.
    persistence skills to write it. Check once on what you wrote with
    `bash ../dart-flutter-review/scripts/review.sh <project-root> --diff HEAD --findings-only`
    (every checker, only what is left to fix), and load a sibling only for a
-   finding you need to fix.
+   finding you need to fix. One exception: when the UI comes from a design,
+   read `flutter-design-system` step 4 before you write the view, so the
+   screen is built from the components the project already has.
 3. **Write it idiomatically the first time.** Hold the code to the judgment
    rules below as you write. Default lints don't catch them. Use the newest
    features the SDK constraint allows when they make the code clearer, and

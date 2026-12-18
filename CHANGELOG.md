@@ -5,6 +5,49 @@ All notable changes to this project are documented here. The project follows
 `SEC-0xx`, …) are part of the public contract: renaming or removing one is a
 breaking change.
 
+## [1.8.0] - 2026-12-18
+
+Screens built from a design reuse the components the project already has,
+without anyone asking for it.
+
+### Added
+
+- **Component inventory.** `check_design_system.py <root> --inventory` lists
+  the project's shared components: each one's design name, variants (enum
+  values), constructor parameters, the Material widgets it wraps and how many
+  files use it. `--json` gives schema `flutter-pro-skills/component-inventory@1`,
+  `--markdown` a table for a designer, and `--brief` one line per component.
+  `--components <dir,dir>` declares the folder when it isn't found by path.
+  Dart primary constructors (`class const X({...})`) are read.
+- **Design handoff workflow** (`flutter-design-system`, step 4 and
+  `references/design-handoff.md`). Read what exists, map every element of the
+  design to REUSE, CHANGE, NEW, TOKEN or LOCAL, change the design system
+  first, then the screen. It also covers an updated design system, and a
+  `/// Design: <name>` line that ties a component to its name in the design
+  file.
+- **`DS-013 raw-widget-beside-component`** (low) and **`DS-014
+  duplicate-component`** (medium). They fire only when the component layer
+  has a component that plainly stands in for that kind of widget: a system
+  prefix plus the kind (`AppButton`, `PlatformAlertDialog`), or a
+  `/// Design:` line. Calibrated on lichess, wonderous, immich, compass_app
+  and the bloc and riverpod examples. The first version reported 112 files in
+  lichess, nearly all false positives. After the fixes it reports 19, all
+  raw widgets beside a `Platform…` wrapper.
+- **Session hook `scripts/components-hook.sh`** (optional). It prints the
+  shared components into an agent's context when a session starts, so the
+  agent composes them before the first request. It prints nothing outside a
+  Flutter project with a component layer, and it never blocks.
+- The scaffold's screen rules, the hub's routing and `AGENTS-snippet.md` now
+  send any UI work through the inventory.
+- Reading-level findings `DS-variant-forked-locally` and
+  `DS-design-name-missing`.
+
+### Changed
+
+- Every skill is versioned 1.8.0.
+- The design-system text report has a `components:` line, and the JSON
+  `stats` has `components` and `component_layer`.
+
 ## [1.7.3] - 2026-11-19
 
 Antigravity can use the suite from a global install. The skills' content is

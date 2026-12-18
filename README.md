@@ -96,7 +96,7 @@ Then just ask:
 | [`flutter-networking`](skills/flutter-networking/SKILL.md) | The API client layer per architecture: one configured Dio/http client with timeouts, DTOs and validated JSON, pagination guards, cancellation, idempotent-only retry, WebSockets, fake clients in tests | `check_networking.py` |
 | [`flutter-firebase`](skills/flutter-firebase/SKILL.md) | Firebase as a data source behind your repositories: init order, bounded Firestore queries and cancelled listeners, security rules never left in test mode, App Check, FCM background handlers, no secrets in Remote Config, emulators only in debug | `check_firebase.py` |
 | [`flutter-platform-integration`](skills/flutter-platform-integration/SKILL.md) | Native code as a data source: platform channels and Pigeon, FFI with freed memory, platform views, writing plugins, permissions at the moment of use, background isolates | `check_platform.py` |
-| [`flutter-design-system`](skills/flutter-design-system/SKILL.md) | Tokens, `ThemeData`/`ColorScheme`, `ThemeExtension`, a component layer, dark mode, no raw colours or sizes in features | `check_design_system.py` |
+| [`flutter-design-system`](skills/flutter-design-system/SKILL.md) | Tokens, `ThemeData`/`ColorScheme`, `ThemeExtension`, a component layer, dark mode, no raw colours or sizes in features. Screens from a design: an inventory of the components you have, and a REUSE / CHANGE / NEW mapping | `check_design_system.py` (`--inventory`) |
 | [`flutter-adaptive-layout`](skills/flutter-adaptive-layout/SKILL.md) | One codebase on phones, tablets, foldables, desktop and web: shared size classes, list-detail, bar vs rail, no orientation locks, hover and keyboard input, no `dart:io Platform` crashes on web | `check_adaptive.py` |
 | [`flutter-accessibility`](skills/flutter-accessibility/SKILL.md) | `Semantics` and labels, tap targets, WCAG contrast, text scale, focus order, screen-reader tests. No secrets read aloud | `check_accessibility.py` |
 | [`flutter-release`](skills/flutter-release/SKILL.md) | Shipping the app: flavors and environments injected at the root, signing kept out of git, versioning, store requirements, safe CI/CD (no secrets in logs, no `pull_request_target` holes) | `check_release.py` |
@@ -128,6 +128,7 @@ The review runs its `scan.sh` automatically when it is installed.
 | "Add Firebase", "Firestore rules", "FCM", "Crashlytics", "Remote Config" | `flutter-firebase` |
 | "Call native code", "MethodChannel", "Pigeon", "FFI", "write a plugin", "ask for permission" | `flutter-platform-integration` |
 | "Dark mode", "design tokens", "ThemeExtension", "hard-coded colours" | `flutter-design-system` |
+| "Build this screen from the Figma design", "reuse our components", "the designer updated the design system" | `flutter-design-system` |
 | "Tablet layout", "make it responsive", "desktop/web support", "breakpoints" | `flutter-adaptive-layout` |
 | "Screen reader", "TalkBack/VoiceOver", "contrast", "tap target" | `flutter-accessibility` |
 | "What should I call this?" | `dart-naming` |
@@ -229,6 +230,12 @@ recipe exists, these skills point to it.
    [`format-dart-hook.sh`](skills/dart-flutter-best-practices/scripts/format-dart-hook.sh),
    as an agent hook or a git pre-commit hook.
 4. **Gate PRs** with the GitHub Action above.
+5. **Make agents reuse your components** with
+   [`components-hook.sh`](skills/flutter-design-system/scripts/components-hook.sh),
+   a session-start hook that prints the project's shared components into the
+   agent's context, or with the `UI:` line of `AGENTS-snippet.md`. The
+   checker then reports a raw widget beside a component (`DS-013`) and a
+   duplicate component (`DS-014`).
 
 To accept a specific finding, add `// arch-ignore: ARCH-005 <reason>` on that
 line or the line above it. There are matching `err-`, `sec-`, `nav-`, `form-`,

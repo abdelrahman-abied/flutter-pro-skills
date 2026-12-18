@@ -22,6 +22,8 @@ Script rules (`DS-0xx`, full detail and false positives in `references/rules.md`
 | DS-010 | fresh-theme-in-subtree | Medium | `Theme(data: ThemeData(...))` that discards the app theme below it |
 | DS-011 | visual-token-in-logic | Medium (Low under getx, setstate, mvc) | `Color`/`TextStyle`/`IconData` fields or getters in a notifier, view model, bloc, cubit, controller or state |
 | DS-012 | google-fonts-runtime-fetching | Low, once per project | `google_fonts` used without `allowRuntimeFetching = false` |
+| DS-013 | raw-widget-beside-component | Low, only when the component layer has a component for that kind of widget | a raw `FilledButton`/`TextField`/`AlertDialog`/`Card` in a screen while the project has `AppButton`/`AppTextField`/… |
+| DS-014 | duplicate-component | Medium, same condition | a widget outside the layer (`ReorderButton`) that wraps the raw widget a shared component already wraps, without using it |
 
 Reading-level findings (`DS-<slug>`; the checker can't see these):
 
@@ -34,6 +36,8 @@ Reading-level findings (`DS-<slug>`; the checker can't see these):
 | DS-theme-built-per-build | Low | `ThemeData`/`ColorScheme.fromSeed` rebuilt on every rebuild of a busy app root |
 | DS-missing-high-contrast | Low | no `highContrastTheme` in an accessibility-sensitive app |
 | DS-material2-leftovers / DS-no-component-goldens / DS-platform-check-in-feature | Low | see `references/rules.md` §3 |
+| DS-variant-forked-locally | Medium | a screen restyling a shared component per call to get a look the design shows, instead of adding the variant to the component |
+| DS-design-name-missing | Info | a shared component built from a design with no `/// Design:` line |
 
 **Don't report here (cross-reference instead):**
 - contrast ratios, text scale, tap targets, semantics: `flutter-accessibility`
@@ -56,6 +60,11 @@ Reading-level findings (`DS-<slug>`; the checker can't see these):
 - `CupertinoColors.*` dynamic colours, and a `CupertinoApp` without a dark
   theme.
 - the app root reading `platformBrightness` to resolve `ThemeMode.system`.
+- a raw widget in a project with no component for that kind. DS-013 stays
+  silent there on purpose. If screens style raw widgets everywhere, that is
+  one `DS-no-component-layer` finding, not one per screen.
+- a feature widget named like a component (`OrderCard`) that composes the
+  shared one. That's the recommended shape.
 
 ## Finding examples
 

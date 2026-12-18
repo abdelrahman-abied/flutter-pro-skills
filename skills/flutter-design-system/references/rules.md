@@ -3,7 +3,7 @@
 ## Contents
 
 1. How the checker reads a project
-2. DS-001 … DS-012
+2. DS-001 … DS-014
 3. Reading-level findings (DS-<slug>)
 4. What this skill deliberately doesn't check (and who does)
 5. Calibration
@@ -67,6 +67,33 @@ breakpoints are never scales. The text report prints the scales it found
 
 **One finding per file.** The literal rules report the first hit in each file,
 with `(+N more in this file)`. Fix them all at once.
+
+**The component layer.** Shared components are the public widget classes in
+files under `design_system/`, `components/`, `ui_kit/`, `common/`, `shared/`,
+`core/…/widgets/`, `app/…/widgets/`, `lib/widgets/` or `lib/ui/core/`, outside
+any feature folder (arch_check's `feature`, or a `features/<name>/` path). In
+a package whose name says design system, UI kit or components, all of `lib/`
+is the layer. `--components <dir,dir>` declares the folders instead. The text
+report prints `components: N in <folders>`, and `--inventory` lists them.
+
+**Which component stands in for a raw widget.** A shared folder also holds
+one-off widgets (`ConnectionRatingListTile`, `BackupInfoCard`), and those say
+nothing about a raw `ListTile` or `Card` elsewhere. DS-013 and DS-014 only
+trust a component that is plainly the app's own version of a kind of widget:
+
+- its name ends in the kind (`…Button`, `…TextField`, `…AlertDialog`, `…Card`,
+  `…Loader`), and
+- either it carries a `/// Design:` line (which declares it), or the rest of
+  its name is a system prefix (`App`, `Ds`, `Base`, `Custom`, `Common`,
+  `Platform`, `Adaptive`, `Primary`, `Secondary`, a word of the package name,
+  or a prefix the layer puts on four or more kinds of widget) **and** it
+  wraps a raw widget of that kind. A card built from a `Container` counts
+  when it takes a `child`.
+
+For buttons and text fields, any member of the kind counts: an `AppButton`
+that wraps `FilledButton` also stands in for a raw `TextButton`. For every
+other kind, only the widget the component really wraps counts, so a raw
+`Dialog` beside a wrapper of `AlertDialog` is not a finding.
 
 ## 2. Rules
 
@@ -365,6 +392,62 @@ first launch, the wrong font offline, and layout shift when it arrives. See
 **False positives:** apps that set the flag in a file outside `lib/` (a
 `bootstrap` package). Suppress the finding with a reason.
 
+### DS-013 raw-widget-beside-component
+
+**Low** · all profiles · only when the component layer has a component for
+that kind of widget · one finding per file
+
+**Detects:** a widget file outside the component layer that builds a raw
+Material or Cupertino widget (`FilledButton(...)`, `TextField(...)`,
+`AlertDialog(...)`, `Card(...)`) while the layer has a component that stands
+in for it (§1).
+**Why:** the component is where the design lives. A raw widget beside it
+doesn't follow when the design changes, so the screen drifts from every other
+screen, one widget at a time.
+**Bad / good:**
+```dart
+// BAD: the project has AppButton
+TextButton(onPressed: onHelp, child: const Text('Help'));
+
+// GOOD: compose it. If AppButton has no text variant, add one there first
+AppButton(label: l10n.help, onPressed: onHelp, variant: AppButtonVariant.text);
+```
+**Fix:** compose the component. When it lacks the look, that is a CHANGE to
+the component (`design-handoff.md` §3), not a reason to style the raw widget.
+**False positives:** a deliberately raw widget (a platform dialog action, a
+debug tool). Suppress it with a reason. Static calls such as
+`TextButton.styleFrom(...)` are skipped.
+
+### DS-014 duplicate-component
+
+**Medium** · all profiles · only when the component layer has a component for
+that kind of widget
+
+**Detects:** a public widget class outside the component layer whose name
+ends in a kind the layer covers (`ReorderButton`), that builds the raw widget
+of that kind, and that never mentions the shared component.
+**Why:** it's a second component for the same job. The two drift apart, the
+next screen has to pick one, and a design change now needs two edits that
+nobody knows are related.
+**Bad / good:**
+```dart
+// BAD: features/orders/.../reorder_button.dart
+class ReorderButton extends StatelessWidget {
+  Widget build(BuildContext context) => ElevatedButton(onPressed: onPressed, child: const Text('Reorder'));
+}
+
+// GOOD: a feature widget that composes the shared one
+class ReorderButton extends StatelessWidget {
+  Widget build(BuildContext context) => AppButton(label: l10n.reorder, onPressed: onPressed);
+}
+```
+**Fix:** compose the shared component inside it, or move it into the layer as
+a variant. The raw widget inside a DS-014 class isn't reported again as
+DS-013.
+**False positives:** a widget named like a kind for another reason
+(`CreditCard`) only fires if it also builds the raw `Card`. Private widgets
+(`_SubmitButton`) are left to DS-013.
+
 ## 3. Reading-level findings (DS-<slug>)
 
 The checker can't see these. Report them from reading the code, in the §4
@@ -381,6 +464,8 @@ finding format.
 | DS-material2-leftovers | Low | `primarySwatch`, `accentColor`, `ButtonTheme`, `useMaterial3: false` in new code |
 | DS-no-component-goldens | Low | shared components without golden tests in light and dark (`components-and-placement.md` §6) |
 | DS-platform-check-in-feature | Low | `Platform.isIOS ? CupertinoX : MaterialX` in feature code instead of an adaptive component |
+| DS-design-name-missing | Info | a shared component built from a design with no `/// Design:` line, so the next handoff can't match it by name (`design-handoff.md` §4) |
+| DS-variant-forked-locally | Medium | a screen that restyles a shared component per call (`style:`, a wrapping `Theme`, a copied build method) to get a look the design shows, instead of adding the variant to the component |
 
 ## 4. What this skill deliberately doesn't check (and who does)
 
@@ -417,6 +502,21 @@ non-canonical apps. Every high and medium hit was read. Hits are findings
 | immich-app/immich (mobile/packages/ui) | immich-app/immich@188d64e | setstate | DS-001 L1 I1, DS-003 L10, DS-004 L1 | TP (components use 16/20 beside `ImmichSpacing`/`ImmichRadius`) |
 | simolus3/drift examples/app | simolus3/drift@c907be8 | riverpod | DS-001 I3, DS-002 I1 | info only (no design system) |
 
+**DS-013 and DS-014 (v1.8.0)** were calibrated separately, on later
+commits of the same apps. Hits are files.
+
+| App | Commit | Components found | Hits | TP / FP |
+|---|---|---|---|---|
+| lichess-org/mobile | lichess-org/mobile@515063e | 120 in `lib/src/widgets`; 8 stand in for a raw widget (`PlatformAppBar`, `PlatformAlertDialog`, `PlatformDivider`…) | DS-013 L19, DS-014 0 | TP after fixes: raw `AlertDialog`, `Divider`, `TabBar`, `AppBar` and `ChoiceChip` in screens, beside the `Platform…` wrapper that 12 to 91 other files use. Before the fixes: 112 files and 14 DS-014, nearly all FP |
+| gskinnerTeam/flutter-wonderous-app | gskinnerTeam/flutter-wonderous-app@90f5dc3 | 64 in `lib/ui/common`; `AppBtn`, `AppLoadingIndicator` | DS-013 L3 | TP (two are developer tools under `lib/_tools`) |
+| immich-app/immich (mobile) | immich-app/immich@531fc4a | 106 in `lib/widgets`; `ImmichSliverAppBar` | DS-013 L3 | judgement: three pages build their own `SliverAppBar`. Before the fixes: 63 files and 9 DS-014, FP |
+| immich-app/immich (mobile/packages/ui) | immich-app/immich@531fc4a | 23, the whole package | none | correct: nothing is outside the layer |
+| flutter/samples compass_app | flutter/samples@6e54d90 | 6 in `lib/ui/core`, none generic | none | correct |
+| felangel/bloc examples (17), rrousselGit/riverpod examples (7) | felangel/bloc@57a0226, rrousselGit/riverpod@46edf4f | no component layer | none | correct: the rules stay silent without one |
+
+DS-014 found nothing in these apps after the fixes. It is tested by the
+`violations` fixture only, so read each hit before you call it confirmed.
+
 **False-positive causes fixed, each with a `calib_<app>` regression fixture
 and a test that the related true positive still fires:**
 
@@ -431,8 +531,13 @@ and a test that the related true positive still fires:**
 | `calib_wonderous` | `Color(0x00000000)`, illustration art colours, `BorderRadius.circular(99/999)` pills | transparent hex, illustration/painter code and radii ≥ 99 are exempt |
 | `calib_lichess` | `static Color getFilterColor(...)` in a settings notifier file (DS-011 medium); private `k…Padding` constants in a widget file read as a scale; brightness forwarded to `ClockStyle(brightness)`; `class const X(...) extends ThemeExtension` (primary constructor) not parsed; `theme.copyWith(extensions: [...])` invisible to DS-005 | static members skipped; scales need public constants in a non-widget file; DS-009 needs a branch; the class parser handles primary constructors; `copyWith(extensions:)` makes DS-005 stay silent |
 | `calib_samples_m3demo` | flutter/samples `material_3_demo` resolving `ThemeMode.system` with `platformBrightness` in the app root (DS-009 medium) | files that build the app widget are skipped |
+| `calib_lichess_components` | one-off widgets in the shared folder (`SocketPingRatingListTile`, `StatCard`, `BottomBarTextButton`) read as the app's generic `ListTile`, `Card` and button, so 112 files became DS-013; a raw `Dialog` reported beside `PlatformAlertDialog`; `class const X({...})` (primary constructor) parameters not read | a component stands in for a raw widget only with a system prefix or a `/// Design:` line; outside buttons and text fields only the widget it really wraps counts; the inventory reads primary constructors |
+| `calib_immich_settings_prefix` | `SettingsCard`, `SettingsSwitchListTile` and `SettingsRadioListTile` made "Settings" look like a system prefix, so every raw `Card` became DS-013 | a prefix is a system prefix only on four or more kinds of widget |
 
 **Known limits.** DS-005 is silent whenever extensions are assembled
 dynamically, so read `ThemeData` construction by hand in white-label apps.
 DS-003/004 can't tell a component's fixed size from spacing. Suppress those
-with a reason.
+with a reason. DS-013/014 miss a generic component with an unusual name
+(`ChunkyButton`, `PrimaryCta`) until it has a `/// Design:` line, and they
+can't compare a component with the design: whether its variants still match
+the design file is the handoff mapping's job (`design-handoff.md` §3).

@@ -4,7 +4,7 @@ description: Find and fix Flutter jank and wasted work, judged by the app's own 
 license: MIT
 metadata:
   author: abdelrahman-abied
-  version: "1.7.3"
+  version: "1.8.0"
   suite: flutter-pro-skills
 ---
 

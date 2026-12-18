@@ -997,7 +997,7 @@ skill isn't installed, say so in one line and review from the Flutter theming gu
 
 Start from the `== DESIGN SYSTEM` section of the mechanical output:
 `grep -n '^== DESIGN SYSTEM' {{MECHANICAL_OUTPUT}}`. It comes from `check_design_system.py` and lists
-`[DS-0xx]` groups with example locations (raw colours and text styles in widgets, magic spacing and radius when the app has a scale, ThemeExtensions missing from one theme, not lerping or mutable, themeMode without darkTheme, brightness branches in widgets, fresh ThemeData in a subtree, visual tokens in logic or state, google_fonts runtime fetching). In diff mode it covers
+`[DS-0xx]` groups with example locations (raw colours and text styles in widgets, magic spacing and radius when the app has a scale, ThemeExtensions missing from one theme, not lerping or mutable, themeMode without darkTheme, brightness branches in widgets, fresh ThemeData in a subtree, visual tokens in logic or state, google_fonts runtime fetching, a raw Material widget beside a shared component, a duplicate component outside the component layer). In diff mode it covers
 only the changed files. If it says "skipped", run it yourself, read-only:
 `python3 -I {{SKILLS_DIR}}/flutter-design-system/scripts/check_design_system.py {{PROJECT_ROOT}} [--files <list>] [--profile <p>]`.
 

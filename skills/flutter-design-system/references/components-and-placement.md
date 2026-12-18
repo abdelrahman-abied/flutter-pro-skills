@@ -89,7 +89,12 @@ class AppButton extends StatelessWidget {
   `AppCard` with twenty optional style arguments.
 - Feature code composes components and **never styles raw widgets**. When a
   screen needs a new look, add a variant (or a new component) to the layer,
-  then use it.
+  then use it. `design-handoff.md` has the whole flow, from the inventory of
+  what exists to the REUSE / CHANGE / NEW mapping.
+- DO put the component's name in the design file on a `/// Design: Button`
+  line above the class. The inventory (`check_design_system.py --inventory`)
+  shows it, and the checker then reports a raw widget (DS-013) or a second
+  component (DS-014) for that kind in feature code.
 - A component may take a `BuildContext`-free style object for genuinely
   open-ended content (a chart's series colours). Pass `context.appColors.chart`
   from the view, not literals.

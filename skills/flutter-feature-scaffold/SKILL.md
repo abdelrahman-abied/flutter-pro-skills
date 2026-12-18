@@ -4,7 +4,7 @@ description: Scaffold a new Flutter feature, screen, page or module in the archi
 license: MIT
 metadata:
   author: abdelrahman-abied
-  version: "1.7.3"
+  version: "1.8.0"
   suite: flutter-pro-skills
 ---
 
@@ -98,6 +98,12 @@ a finding whose note you can't act on.
 - **Theme:** colours from `Theme.of(context).colorScheme`, text from
   `textTheme`, no `Color(0x…)` or `fontSize:` literals. Dark mode then comes
   for free.
+- **Components:** compose the project's shared components (`AppButton`,
+  `AppCard`…), not raw Material widgets. List them once before you fill in
+  the view, with
+  `python3 -I ../flutter-design-system/scripts/check_design_system.py <project-root> --inventory --brief`.
+  When the screen comes from a design, load `flutter-design-system` and do its
+  step 4 first: the design system changes before the screen does.
 - **Semantics:** a `tooltip` on every `IconButton`, `Semantics(button: true,
   label:)` on custom tappables, targets of at least 48 dp, and no fixed height
   around text.
