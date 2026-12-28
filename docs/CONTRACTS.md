@@ -1955,20 +1955,30 @@ views never call `FirebaseFirestore.instance`.
   analyzer that crashed, was skipped or gave no verdict is listed first, under
   `== NOT CHECKED (n): not a clean result; …`, with the script's name, exit code
   and last error line. `(analyzer clean)` is printed only when the analyzer ran.
-  Skills that aren't installed get one line. An empty scope says that nothing
-  was checked. When review.sh itself fails (exit 2), its message is printed and
-  the code is passed on. In the full report, a failed section also shows the end
-  of stderr, where the exception is. The other sections and exit codes are
-  unchanged.
+- **An exit code isn't enough.** `review.sh` accepts a checker's report only when
+  its first line is the skill's header (§14, §21), so output without it is an
+  error even with exit 0. In `--ci` mode, exit 1 from `arch_check.py` counts as
+  violations only with its `ci: fail` line, because python3 also exits 1 when a
+  script raises; otherwise CI RESULT says `architecture: ERROR` and still exits 1.
+  `dart analyze` must exit 0 to 3, and above 0 only with issues in its output.
+  Anything else is `analyzer crashed (…)` and isn't counted in CI.
+- **The rest of the compact answer.** Skills that aren't installed get one line.
+  An empty scope says that nothing was checked. When review.sh itself fails
+  (exit 2), its message is printed and the code is passed on. In the full report,
+  a failed section also shows the end of stderr, where the exception is. The
+  other sections and exit codes are unchanged.
 - **Debug guards are evaluated, not matched** (SEC-004, 005, 006, 011):
-  negation, `&&`/`||`, `else`, ternaries, flavor checks and the scope of a
-  collection `if` count. Rule IDs, severities and the JSON are unchanged.
+  negation, `&&`/`||`, `else`, ternaries, flavor checks, early returns and the
+  scope of a collection `if` count. Names are compared word by word and never
+  inside strings, and an unknown value isn't a guard, so a doubt is reported.
+  Each bracket of a file is read once, so the time stays linear. Rule IDs,
+  severities and the JSON are unchanged.
 - **Reference code that carries a security or crash guarantee is run by a
-  test.** `flutter-secure-defaults` extracts its `AuthInterceptor` and
-  `flutter-error-handling` its isolate listener from the markdown, and each
-  suite runs that code. Both skip when `dart` (or dio) isn't available. Keep the
-  §1.2 heading and the first ```` ```dart ```` block under it as the extraction
-  point.
+  test.** `flutter-secure-defaults` extracts its `TokenStorage` (§1.1) and
+  `AuthInterceptor` (§1.2), and `flutter-error-handling` its isolate listener,
+  from the markdown, and each suite runs that code. Both skip when `dart` (or
+  dio) isn't available. Keep those headings and the first ```` ```dart ````
+  block under each: they are the extraction points.
 - **Renamed or removed APIs stay out of the text.** `tests/validate_skills.py`
   has an `OUTDATED` list (pattern, replacement) that it checks in every skill's
   markdown. A line that names the old API to explain the change is allowed when

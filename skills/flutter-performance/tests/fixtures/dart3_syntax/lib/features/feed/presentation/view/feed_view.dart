@@ -10,9 +10,12 @@ class FeedView extends StatelessWidget {
         0 => ListView(children: [for (final (i, x) in feed.items.indexed) Text('$i $x')]), // expect: PERF-001
         1 => ListView(children: [for (final MapEntry(:key, :value) in feed.byDay.entries) Day(key, value)]), // expect: PERF-001
         2 => ListView(children: [for (final x in feed.items.where((x) => x.isNew)) Text('$x')]), // expect: PERF-001
+        7 => ListView(children: [for (final x in feed.items.where((x) { return x.isNew; })) Text('$x')]), // expect: PERF-001
+        8 => ListView(children: [for (final x in feed.items.where((x) => x.tags.take(3).isNotEmpty)) Text('$x')]), // expect: PERF-001
         // Bounded, constant, or already built by the caller.
         3 => ListView(children: [for (final x in feed.items.take(5)) Text('$x')]),
         4 => ListView(children: [for (final (i, x) in feed.items.take(5).indexed) Text('$i $x')]),
+        9 => ListView(children: [for (final x in feed.items.take(kPreviewCount)) Text('$x')]),
         5 => ListView(children: [for (final x in const ['a', 'b']) Text(x)]),
         6 => ListView(children: [for (final (i, child) in children.indexed) Indexed(i, child)]),
         _ => ListView.builder(
@@ -24,4 +27,13 @@ class FeedView extends StatelessWidget {
             ]),
           ),
       };
+}
+
+// Another class may use the same name for data.
+class NamesView extends StatelessWidget {
+  const NamesView({super.key, required this.children});
+  final List<String> children;
+
+  @override
+  Widget build(BuildContext context) => ListView(children: [for (final name in children) Text(name)]); // expect: PERF-001
 }

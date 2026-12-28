@@ -119,10 +119,12 @@ import 'package:flutter/widgets.dart';
 void codeArrived(BuildContext context, String otp, String done) {
   SemanticsService.sendAnnouncement(View.of(context), 'Your code is $otp', Directionality.of(context));
   SemanticsService.sendAnnouncement(View.of(context), done, Directionality.of(context));
+  sendAnnouncement(otp);
+  SemanticsService.sendAnnouncement(assertiveness: Assertiveness.polite, View.of(context), otp, Directionality.of(context));
 }
 EOF
 python3 -I "$CHECK" "$TMP/send" --json > "$TMP/send.json"
-assert "A11Y-007 reads the message of sendAnnouncement, not the view" "$TMP/send.json" "[(f['id'], f['line']) for f in d['findings']] == [('A11Y-007', 5)]"
+assert "A11Y-007 reads the message of sendAnnouncement, not the view" "$TMP/send.json" "[(f['id'], f['line']) for f in d['findings']] == [('A11Y-007', n) for n in (5, 7, 8)]"
 
 # --- calibration regressions (references/rules.md, Calibration)
 python3 -I "$CHECK" "$FIX/calib_riverpod_marvel" --json > "$TMP/k1.json"

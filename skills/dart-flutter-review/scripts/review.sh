@@ -217,14 +217,15 @@ echo
 
 # ---- ANALYZER (project config) ----------------------------------------------
 : > "$WORK/analyze.txt"
+ANALYZE_RC=0
 if [[ $SDK_OK == 0 ]]; then
   echo "== ANALYZER (skipped: $SDK_STATUS)" | tee "$SEC/analyzer.txt"
   : > "$SEC/analyzer.unresolved"
 else
+  (cd "$ROOT" && dart analyze --format=machine . > "$WORK/analyze.txt" 2>&1) || ANALYZE_RC=$?
   {
   echo "== ANALYZER (project's own analysis_options)"
-  (cd "$ROOT" && dart analyze --format=machine . > "$WORK/analyze.txt" 2>&1) || true
-  python3 -I "$SKILL_DIR/scripts/heuristics.py" analyzer "$ROOT" "$WORK/files" "$WORK/analyze.txt" "$MAX"
+  python3 -I "$SKILL_DIR/scripts/heuristics.py" analyzer "$ROOT" "$WORK/files" "$WORK/analyze.txt" "$MAX" "$ANALYZE_RC"
   } | tee "$SEC/analyzer.txt"
   [[ -n "$PKG_CONFIG" ]] || : > "$SEC/analyzer.unresolved"
 fi
@@ -269,26 +270,31 @@ fi
 
 # ---- sibling skill passes ----------------------------------------------------
 # run_sibling <section-key> <HEADER> <script> <skill-name> <args...>
-# The sibling prints its own "== ..." header(s); if it does not, HEADER is printed for it.
-# Exit 1 is accepted only from arch_check in --ci mode (= new violations at or above --fail-on).
+# The sibling's report starts with "== HEADER"; output without it is no report, whatever the exit code says.
+# Exit 1 is accepted only from arch_check in --ci mode (= new violations at or above --fail-on), and only with
+# its verdict line: python3 also exits 1 when a script raises. SIB_RC is above 1 for every failed sibling.
 SIB_RC=0
 run_sibling() {
-  local key="$1" header="$2" script="$3" skill="$4"; shift 4
+  local key="$1" header="$2" script="$3" skill="$4" failed=""; shift 4
   SIB_RC=0
   if [[ ! -f "$script" ]]; then
     echo "== $header (skipped: $skill skill not installed)" | tee "$SEC/$key.txt"
     echo; return
   fi
   python3 -I "$script" "$@" > "$WORK/$key.out" 2> "$WORK/$key.err"; SIB_RC=$?
-  if [[ $SIB_RC == 0 || ( $SIB_RC == 1 && $key == arch && $CI == 1 ) ]]; then
+  if [[ $SIB_RC != 0 && ! ( $SIB_RC == 1 && $key == arch && $CI == 1 ) ]]; then failed="exited $SIB_RC"
+  elif ! head -n 1 "$WORK/$key.out" | grep -q "^== $header"; then failed="exited $SIB_RC without a report"
+  elif [[ $SIB_RC == 1 ]] && ! grep -q '^  ci: fail' "$WORK/$key.out"; then failed="exited 1 without a verdict"
+  fi
+  if [[ -z "$failed" ]]; then
     {
-      head -n 1 "$WORK/$key.out" | grep -q '^== ' || echo "== $header"
       if [[ -n "${SIB_NOTE:-}" ]]; then
         awk -v n="$SIB_NOTE" 'NR == 1 && /^== / {print; print n; next} NR == 1 {print n} {print}' "$WORK/$key.out"
       else cat "$WORK/$key.out"; fi
     } | tee "$SEC/$key.txt"
   else
-    { echo "== $header (error: $(basename "$script") exited $SIB_RC)"
+    [[ $SIB_RC -gt 1 ]] || SIB_RC=2
+    { echo "== $header (error: $(basename "$script") $failed)"
       { head -n 10 "$WORK/$key.out"; tail -n 10 "$WORK/$key.err"; } | sed 's/^/  /'; } | tee "$SEC/$key.txt"
   fi
   echo
@@ -405,7 +411,7 @@ python3 -I "$SKILL_DIR/scripts/heuristics.py" plan "$SEC" "$NFILES" | tee "$SEC/
 RC=0
 if [[ $CI == 1 ]]; then
   read -r ANALYZER_ERRORS CASCADE_ERRORS ANALYZER_CRASHED \
-    < <(python3 -I "$SKILL_DIR/scripts/heuristics.py" errors "$ROOT" "$WORK/files" "$WORK/analyze.txt")
+    < <(python3 -I "$SKILL_DIR/scripts/heuristics.py" errors "$ROOT" "$WORK/files" "$WORK/analyze.txt" "$ANALYZE_RC")
   CASC=""; [[ "${CASCADE_ERRORS:-0}" -gt 0 ]] && CASC="; $CASCADE_ERRORS likely codegen-cascade error(s) not counted: run build_runner first"
   echo
   echo "== CI RESULT (fail-on: $FAIL_ON)"
@@ -416,7 +422,7 @@ if [[ $CI == 1 ]]; then
   elif [[ $ARCH_RC == 1 ]]; then
     echo "  architecture: FAIL — $(grep -E '^  ci: ' "$SEC/arch.txt" | sed -e 's/^  ci: fail (//' -e 's/)$//' -e 's/ at or above/ new at or above/')"; RC=1
   elif [[ $ARCH_RC != 0 ]]; then
-    echo "  architecture: ERROR — arch_check.py exited $ARCH_RC"; RC=1
+    echo "  architecture: ERROR — arch_check.py gave no result; see ARCHITECTURE"; RC=1
   else
     echo "  architecture: pass ($(grep -E '^  summary: ' "$SEC/arch.txt" | sed 's/^  summary: //'))"
   fi

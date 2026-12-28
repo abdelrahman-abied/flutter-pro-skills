@@ -719,7 +719,27 @@ class Checker(object):
                 seen = True
         return n + (1 if seen else 0)
 
-    def bounded(self, df, expr):
+    @staticmethod
+    def takes_few(x):
+        """True if the chain itself has `.take(5)`. In `items.where((e) => e.tags.take(3).isNotEmpty)` it is the tags
+        that are bounded, not the items."""
+        for tm in re.finditer(r'\.\s*take\s*\(\s*(?:\d+|_?k[A-Z]\w*|_?[A-Z][A-Z0-9_]+)\s*\)', x):
+            before = x[:tm.start()]
+            if all(before.count(o) == before.count(c) for o, c in ('()', '[]', '{}')):
+                return True
+        return False
+
+    @staticmethod
+    def holds_widgets(df, name, pos):
+        """True if `name` is a list of widgets where it is used at pos. Another class of the file may have a list of
+        data under the same name."""
+        decls = [(df.enclosing_class(d.start()), bool(re.search(r'\bWidget\s*$|\w+Widget\s*$', d.group(1))))
+                 for d in re.finditer(r'\b(?:List|Iterable)\s*<\s*([\w<>?,\s]*?)\s*>\s*\??\s+_?%s\b' % re.escape(name), df.masked)]
+        here = df.enclosing_class(pos)
+        near = [widgets for cls, widgets in decls if cls == here] or [widgets for _cls, widgets in decls]
+        return bool(near) and all(near)
+
+    def bounded(self, df, expr, pos):
         x = expr.strip()
         if x.startswith('List.generate('):
             n = x[len('List.generate('):].strip()
@@ -729,12 +749,11 @@ class Checker(object):
             if not lm:
                 return 'a count, not a collection'
             x = lm.group(1)
-        x = re.sub(r'^const\s+(?:<[^>]*>\s*)?(?=[\[{])', '', x)
-        if re.search(r'^\s*\[|\{', x) and not re.search(r'\w\s*[\[{]', x):
+        if re.match(r'(?:const\s+)?(?:<[^>]*>\s*)?[\[{]', x):
             return 'a literal list'
         if re.search(r'\.values\b(?!\s*\.\s*where)', x) and re.match(r'^_?[A-Z]', x):
             return 'enum values'
-        if re.search(r'\.\s*take\s*\(\s*\d+\s*\)', x):
+        if self.takes_few(x):
             return 'take(n)'
         if re.search(r'\b\d+\s*\.\.\s*|\bInclusive\b|range\s*\(\s*\d', x):
             return 'a numeric range'
@@ -747,7 +766,7 @@ class Checker(object):
                 return 'a constant list'
             if re.match(r'^_?[A-Z][A-Z0-9_]+$|^k[A-Z]', name):
                 return 'a constant'
-            if re.search(r'\b(?:List|Iterable)\s*<\s*\w*Widget\s*>\s*\??\s+_?%s\b' % re.escape(name), df.masked):
+            if self.holds_widgets(df, name, pos):
                 return 'widgets the caller already built'
         return None
 
@@ -777,7 +796,7 @@ class Checker(object):
             coll = self.collection_of(df, s, e)
             if not coll:
                 continue
-            why = self.bounded(df, coll)
+            why = self.bounded(df, coll, st)
             if why:
                 continue
             horizontal = bool(re.search(r'\bscrollDirection\s*:\s*(?:Axis)?\s*\.\s*horizontal', m[po:pc])) or b == 'Row'
@@ -1092,10 +1111,12 @@ class Checker(object):
                                        r'(_?[A-Za-z$][\w$]*)\s*[,)]', m))
         # the callback argument of compute(...) / Isolate.run(...): only that part runs in the other isolate
         isolate_spans = []
-        for im in re.finditer(r'(?<![\w$.])(?:compute|Isolate\s*\.\s*run)\s*(?:<[^;{}]*?>)?\s*\(', m):
+        prefixes = set(re.findall(r'\bas\s+(\w+)\s*(?:;|show\b|hide\b)', m))
+        for im in re.finditer(r'(?<![\w$.])(?:(\w+)\s*\.\s*)?(?:compute|Isolate\s*\.\s*run)\s*(?:<[^;{}]*?>)?\s*\(', m):
+            if im.group(1) and im.group(1) not in prefixes:
+                continue
             args, _ = split_args(df, im.end() - 1)
-            if args:
-                isolate_spans.append(args[0][1:])
+            isolate_spans += [a[1:] for a in args if not a[0]][:1]
         for jm in re.finditer(r'(?<![\w$.])(?:jsonDecode|json\s*\.\s*decode)\s*\(', m):
             po = jm.end() - 1
             pc = df.parens.get(po)

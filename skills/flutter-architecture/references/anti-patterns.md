@@ -143,9 +143,9 @@ grades down, so that a hit on a canonical app is worth reading.
   no widget, for example a formatting helper under `ui/`.
 - **ARCH-003** and **ARCH-009**: when Flutter UI libraries are imported only for
   value types (`Color`, `TimeOfDay`, `DateTimeRange`, `ThemeMode`, `Locale`,
-  `Offset`, ...), the hit is low with "import foundation.dart or `show` the
-  type" (ARCH-003 under mvvm only; MVN and Clean domains stay pure Dart). Under
-  getx, ARCH-009 fires (low) only when widgets, `BuildContext`, navigation or
+  `Offset`, ...), the hit is low with "import them with `show`": they come from
+  `dart:ui` or the Material library, not from `foundation.dart`. ARCH-003 does
+  this under mvvm only; MVN and Clean domains stay pure Dart. Under getx, ARCH-009 fires (low) only when widgets, `BuildContext`, navigation or
   dialogs are used; controllers, keys and `Color` are idiomatic there. The
   bloc accessor `static XCubit get(BuildContext c) => BlocProvider.of(c)` is one
   low ARCH-102 per file ("use context.read<X>() at call sites") and no ARCH-009.

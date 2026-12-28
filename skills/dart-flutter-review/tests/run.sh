@@ -262,6 +262,7 @@ print('  none')
 PY
 cat > "$SUITE/flutter-error-handling/scripts/check_errors.py" <<'PY'
 import sys
+print('== ERROR HANDLING')
 if '--files' in sys.argv:
     print('  files: ' + ','.join(l.strip() for l in open(sys.argv[sys.argv.index('--files') + 1]) if l.strip()))
 print('  args: ' + ' '.join(a for a in sys.argv[2:] if not a.startswith('/')))
@@ -305,7 +306,8 @@ cat > "$TMP/bin/dart" <<'SH'
 [ -n "${STUB_LOG:-}" ] && echo "$*" >> "$STUB_LOG"
 case "$1" in
   --version) echo "Dart SDK version: 3.5.0 (stable) (stub)" ;;
-  analyze) [ -f "${STUB_ANALYZE:-/nonexistent}" ] && cat "$STUB_ANALYZE" || echo "No issues found!" ;;
+  analyze) [ -f "${STUB_ANALYZE:-/nonexistent}" ] && cat "$STUB_ANALYZE" || echo "No issues found!"
+           exit "${STUB_ANALYZE_RC:-0}" ;;
   fix) echo "Nothing to fix!" ;;
   *) : ;;
 esac
@@ -322,7 +324,7 @@ srun > "$TMP/s_plain.txt" 2>&1; rc=$?
 grep -q '^== TEST GAPS$' "$TMP/s_plain.txt" && grep -q '^== TEST SMELLS$' "$TMP/s_plain.txt" \
   && pass "TEST GAPS section printed from the sibling" || bad "TEST GAPS section missing"
 grep -q '^== ERROR HANDLING$' "$TMP/s_plain.txt" \
-  && pass "ERROR HANDLING header added when the sibling prints none" || bad "ERROR HANDLING header missing"
+  && pass "ERROR HANDLING section printed from the sibling" || bad "ERROR HANDLING header missing"
 grep -q '^  args: --max 5$' "$TMP/s_plain.txt" && pass "siblings get --max" || bad "siblings args: $(grep '  args:' "$TMP/s_plain.txt")"
 grep -q '^  \[CANDIDATE\] swallowed-catch (high) x2 — see ERROR HANDLING' "$TMP/s_plain.txt" \
   && pass "swallowed-catch defers to ERROR HANDLING (count kept, locations dropped)" || bad "swallowed-catch not deferred"
@@ -462,6 +464,45 @@ PATH="$TMP/bin:$PATH" bash "$TMP/suite_min/dart-flutter-review/scripts/review.sh
   || bad "--findings-only with a crash: rc=$rc $(head -6 "$TMP/s_fo_crash.txt" | tr '\n' '|')"
 grep -q '^  (skill not installed, so not checked: .*NAVIGATION, FORMS, I18N' "$TMP/s_fo_crash.txt" \
   && pass "--findings-only: missing skills named in one line" || bad "--findings-only: missing skills not named: $(tail -2 "$TMP/s_fo_crash.txt" | tr '\n' '|')"
+# a report cut short, garbage or silence with exit 0, and a script that raises in --ci mode (python3 exits 1 for
+# that too) are failures as well, in the compact answer and in the CI verdict
+broken() {  # <name> <skill/script> <new body> <expected line regex> <args...>
+  local name="$1" script="$SUITE/$2" want="$4"; cp "$script" "$TMP/broken.bak"; printf "$3" > "$script"; shift 4
+  srun --findings-only "$@" > "$TMP/s_broken.txt" 2>&1; local rc=$?
+  cp "$TMP/broken.bak" "$script"
+  grep -Eq "$want" "$TMP/s_broken.txt" && [ "$rc" = 0 ] \
+    && pass "--findings-only: $name" || bad "--findings-only: $name: rc=$rc $(head -4 "$TMP/s_broken.txt" | tr '\n' '|')"
+}
+broken "a checker that prints nothing is not clean" flutter-forms/scripts/check_forms.py 'pass\n' \
+  '^  FORMS: check_forms.py exited 0 without a report'
+broken "a checker that prints garbage is not clean" flutter-i18n/scripts/check_i18n.py 'print("oops")\n' \
+  '^  I18N: check_i18n.py exited 0 without a report'
+broken "a scan.sh with no JSON is not clean" flutter-security-audit/scan.sh 'echo oops; exit 0\n' \
+  '^  SECURITY AUDIT: scan.sh printed no readable report'
+broken_arch() {  # <name> <new body>
+  local script="$SUITE/flutter-architecture/scripts/arch_check.py"; cp "$script" "$TMP/broken.bak"; printf "$2" > "$script"
+  srun --ci > "$TMP/s_ba.txt" 2>&1; local rc=$?
+  srun --ci --findings-only > "$TMP/s_bf.txt" 2>&1; local rcf=$?
+  cp "$TMP/broken.bak" "$script"
+  [ "$rc" = 1 ] && [ "$rcf" = 1 ] && grep -q '^  architecture: ERROR — ' "$TMP/s_ba.txt" && grep -q '^  ARCHITECTURE: arch_check.py exited 1' "$TMP/s_bf.txt" \
+    && pass "--ci: $1" || bad "--ci: $1: rc=$rc/$rcf $(grep '^  architecture:' "$TMP/s_ba.txt") $(head -3 "$TMP/s_bf.txt" | tr '\n' '|')"
+}
+broken_arch "an arch_check that raises is an error, not a violation" 'raise ValueError("boom")\n'
+broken_arch "an arch_check that raises half way is an error too" 'print("== ARCHITECTURE PROFILE")\nraise ValueError("boom")\n'
+analyzer_case() {  # <name> <exit code> <output> <expected line regex>
+  printf "$3" > "$TMP/broken.an"
+  STUB_ANALYZE="$TMP/broken.an" STUB_ANALYZE_RC="$2" srun --findings-only > "$TMP/s_an.txt" 2>&1
+  STUB_ANALYZE="$TMP/broken.an" STUB_ANALYZE_RC="$2" srun --ci --no-arch > "$TMP/s_anci.txt" 2>&1
+  grep -Eq "$4" "$TMP/s_an.txt" && ! grep -q 'analyzer clean' "$TMP/s_an.txt" && grep -q '^  analyzer: not counted (the analyzer crashed' "$TMP/s_anci.txt" \
+    && pass "analyzer: $1" || bad "analyzer: $1: $(head -3 "$TMP/s_an.txt" | tr '\n' '|') $(grep '^  analyzer:' "$TMP/s_anci.txt")"
+}
+analyzer_case "exit 1 without a word is not clean" 1 '' '^  ANALYZER: analyzer crashed .dart analyze exited 1: no output'
+analyzer_case "a killed run is not clean" 137 '' '^  ANALYZER: analyzer crashed .dart analyze exited 137'
+analyzer_case "garbage with a pipe in it is not clean" 0 'a | b\n' '^  ANALYZER: analyzer crashed .unreadable output: a . b'
+: > "$TMP/broken.an"
+STUB_ANALYZE="$TMP/broken.an" srun > "$TMP/s_an.txt" 2>&1
+section "$TMP/s_an.txt" '== ANALYZER' | grep -q '^  no issues$' \
+  && pass "analyzer: exit 0 and no output is a clean run in machine format" || bad "analyzer: a clean machine run no longer reads as clean"
 compact_case() {  # <name> <expected line regex> <section text>
   printf "$3" > "$TMP/fo_case.txt"
   python3 -I "$SKILL/scripts/heuristics.py" compact "$TMP/fo_case.txt" > "$TMP/fo_case.out"

@@ -60,8 +60,16 @@ Low is hygiene, and Info is not a defect.
   release builds, so `if (!kDebugMode)` isn't one, but its `else` is.
   `kDebugMode && x` guards and `kDebugMode || x` doesn't. A guard covers its own
   statement, ternary branch or collection element, not the next one in the
-  list. A flavor check counts when it excludes production
-  (`flavor == Flavor.dev`, `flavor != Flavor.prod`).
+  list. `if (!kDebugMode) return;` guards the rest of its block. A flavor check
+  counts when it excludes production: `flavor == Flavor.dev`,
+  `flavor != Flavor.prod`, `[Flavor.dev, Flavor.qa].contains(flavor)`, a `case`
+  or an `if (flavor case …)`. A value the checker doesn't know
+  (`env == selectedEnv`, `env == null`) isn't a guard, and `prd`, `prod_eu` and
+  `prodUS` count as production.
+- **Names are compared word by word, outside strings.** `config.loginEnabled`
+  isn't a log flag, `isProductLoaded` isn't a release flag, and
+  `remoteConfig.getBool('enableLogging')` isn't a guard: someone can switch it on
+  in production.
 - **Masking.** Every `evidence` string passes through a masker. Vendor-format
   secrets, values assigned to secret-named fields, and long high-entropy
   literals become `prefix…(N chars)`. The prefix is the vendor prefix
@@ -153,8 +161,12 @@ confirm whether it's encrypted. Hive is Low if any box in the project uses
 database check is skipped when `sqlcipher_flutter_libs`/`sqflite_sqlcipher`
 is a dependency or a `PRAGMA key` exists. Database hits are reported once
 per file.
-**Not reported.** An HTTP PUT (`dio.put('/v1/user/password', data: …)`,
-`http.put`, `_client.put`): it sends the value, it doesn't store it.
+**Not reported.** An HTTP PUT: it sends the value, it doesn't store it. The
+receiver is `dio` or `http`, a client, API or service whose first argument is a
+path or a URL (`_client.put('user/password', …)`, `api.put(Endpoints.password, …)`),
+or the call has a `data:`, `body:` or `headers:` argument. A receiver named like a
+store (`cache`, `box`, `prefs`) or declared as a Hive box is always checked, and
+so is `client.put('access_token', …)`, because its key isn't a path.
 **False positives.** A key named like a token that holds something else
 (`'token_expiry'` and `'last_refresh'` are already skipped). A hashed PIN
 column (still crackable offline for short PINs, so keep it Medium at least).
@@ -269,7 +281,7 @@ dio.interceptors.addAll([if (kDebugMode) CurlInterceptor(), LogInterceptor()]);
 **False positives.** A guard the checker doesn't recognise (a custom
 `if (env.verbose)` flag). Recognised flags are `kDebugMode`, `!kReleaseMode`,
 `kProfileMode`, `assert`, and names like `isDebug*`, `isDev*`, `devMode`,
-`enableLog*`, `Flavor.dev`. Suppress with the reason.
+`enableLog*`, `config.log*`, `Flavor.dev`. Suppress with the reason.
 
 ## SEC-006 accept-any-certificate
 

@@ -11,6 +11,13 @@ void certificates(HttpClient client, Set<String> pins) {
     if (host == 'localhost') return true;
     return true;
   };
+  client.badCertificateCallback = (cert, host, port) { // expect: SEC-006
+    listeners.forEach((l) {
+      return l.call(host);
+    });
+    return true;
+  };
+  client.badCertificateCallback = ((cert, host, port) => true); // expect: SEC-006
   // These decide, so they are not reported.
   client.badCertificateCallback = (cert, host, port) {
     debugPrint('Checking $host');

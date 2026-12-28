@@ -206,6 +206,21 @@ python3 -I "$CHECK" "$FIX/suppressed" | grep -q '^  suppressed: 5 (see --json)$'
 # --- debug guards, certificate callbacks, HTTP PUT and header names: every line marked in the fixture, no other
 python3 -I "$CHECK" "$FIX/guards_and_names" --json > "$TMP/g.json"
 expect_marked "guards_and_names: exactly the marked lines (SEC-001, 002, 005, 006)" "$FIX/guards_and_names" "$TMP/g.json"
+# a large file must not take quadratic time (this one took 31 s before every bracket was read only once)
+mkdir -p "$TMP/big/lib"; printf 'name: big\n' > "$TMP/big/pubspec.yaml"
+python3 -I - "$TMP/big/lib/big.dart" <<'PY'
+import sys
+with open(sys.argv[1], 'w') as f:
+    f.write(''.join("void f%d(String token) {\n  print('token: $token');\n}\n" % i for i in range(4000)))
+    f.write('void g(int x, String token) {\n  if (x == 0) { a(); }\n')
+    f.write(''.join('  else if (x == %d) { print(token); }\n' % i for i in range(1000)) + '}\n')
+    f.write('void h(String token) {\n  if (%skDebugMode) print(token);\n}\n' % ('!' * 3000))
+PY
+python3 -I - "$CHECK" "$TMP/big" "$TMP/big.json" <<'PY' && pass "a 5,000-function file is checked in linear time" || bad "a large file is slow or crashes the checker"
+import subprocess, sys
+with open(sys.argv[3], 'w') as out:
+    sys.exit(subprocess.run([sys.executable, '-I', sys.argv[1], sys.argv[2], '--json'], stdout=out, timeout=15).returncode)
+PY
 
 # --- fallback without the flutter-architecture sibling
 mkdir -p "$TMP/lonely/scripts"
@@ -236,7 +251,7 @@ python3 -I "$CHECK" "$TMP/nolib" --json > "$TMP/n.json"; rc=$?
 [ $rc = 0 ] && pass "no lib/: exit 0" || bad "no lib/: exit 0 (got $rc)"
 assert "no lib/: empty report" "$TMP/n.json" "d['findings'] == [] and d['stats']['files'] == 0"
 
-# --- the reference AuthInterceptor, extracted from the markdown and run against dio (needs dart and a cached or
+# --- the reference TokenStorage and AuthInterceptor, extracted from the markdown and run against dio (needs dart and a cached or
 #     downloadable dio; skipped otherwise)
 if ! command -v dart >/dev/null 2>&1; then
   echo "SKIP auth interceptor (no dart on PATH)"
@@ -244,24 +259,14 @@ else
   A="$TMP/auth"; mkdir -p "$A/bin"
   printf 'name: auth_probe\nenvironment:\n  sdk: ^3.0.0\ndependencies:\n  dio: ^5.0.0\n' > "$A/pubspec.yaml"
   cp "$HERE/snippets/auth_interceptor_probe.dart" "$A/bin/main.dart"
-  cat > "$A/bin/token_storage.dart" <<'EOF'
-class TokenStorage {
-  String? access = 'expired', refresh = 'refresh0';
-  Future<String?> readAccess() async => access;
-  Future<String?> readRefresh() async => refresh;
-  Future<void> save({required String access, required String refresh}) async {
-    this.access = access;
-    this.refresh = refresh;
-  }
-
-  Future<void> clear() async => access = refresh = null;
-}
-EOF
-  python3 -I - "$SKILL/references/secure-defaults-by-layer.md" > "$A/bin/auth_interceptor.dart" <<'PY'
+  python3 -I - "$SKILL/references/secure-defaults-by-layer.md" "$HERE/snippets/fake_secure_storage.dart" "$A/bin" <<'PY'
 import re, sys
-section = open(sys.argv[1], encoding='utf-8').read().split('### 1.2 ', 1)[1]
-print("import 'token_storage.dart';")
-print(re.search(r'```dart\n(.*?)```', section, re.S).group(1))
+ref, fake = (open(p, encoding='utf-8').read() for p in sys.argv[1:3])
+def block(heading):
+    return re.search(r'```dart\n(.*?)```', ref.split(heading, 1)[1], re.S).group(1)
+storage = re.search(r'^final class TokenStorage \{.*?^\}\n', block('### 1.1 '), re.S | re.M).group(0)
+open(sys.argv[3] + '/token_storage.dart', 'w', encoding='utf-8').write(fake + '\n' + storage)
+open(sys.argv[3] + '/auth_interceptor.dart', 'w', encoding='utf-8').write("import 'token_storage.dart';\n" + block('### 1.2 '))
 PY
   if (cd "$A" && { dart pub get --offline || dart pub get; }) > "$TMP/pub.log" 2>&1; then
     (cd "$A" && dart run bin/main.dart) > "$TMP/auth.txt" 2>&1; rc=$?

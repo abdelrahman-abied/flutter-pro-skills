@@ -2,17 +2,18 @@
 import 'package:flutter/widgets.dart';
 
 class PlayerWidget extends StatelessWidget {
-  const PlayerWidget({super.key, required this.audio, required this.radio, required this.apiDio, required this.dio});
-  final dynamic audio, radio, apiDio, dio;
+  const PlayerWidget({super.key, this.audio, this.myRadio, this.apiDio, this.apidio, this.dio});
+  final dynamic audio, myRadio, apiDio, apidio, dio;
 
   void save(String id) {
     audio.download(id);
-    radio.get(id);
+    myRadio.get(id);
   }
 
   void leak(String id) {
     dio.get('/tracks/$id');
     apiDio.delete('/tracks/$id');
+    apidio.post('/tracks/$id');
   }
 
   @override

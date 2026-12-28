@@ -1014,11 +1014,12 @@ class Checker(object):
             pc = df.parens.get(po)
             if pc is None:
                 continue
-            args, _ = split_args(df, po)
-            i = 0 if mm.group(1) else 1             # announce(message, …), sendAnnouncement(view, message, …)
-            if len(args) <= i:
+            args = [a for a in split_args(df, po)[0] if not a[0]]
+            if not args:
                 continue
-            hit = self._secret_expr(df, args[i][1], args[i][2])
+            # announce(message, …), sendAnnouncement(view, message, …), or a helper's sendAnnouncement(message)
+            arg = args[0] if mm.group(1) or len(args) == 1 else args[1]
+            hit = self._secret_expr(df, arg[1], arg[2])
             if hit:
                 fix = SECRET_ANNOUNCE_FIX.get(self.profile, '')
                 self.add(df, 'A11Y-007', mm.start(), df.snippet(mm.start(), pc + 1),

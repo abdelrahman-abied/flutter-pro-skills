@@ -130,7 +130,7 @@ final class ServerFailure extends Failure {      // 5xx, unexpected status
   final int? statusCode;
 }
 
-final class UnauthorizedFailure extends Failure { // 401/403: sign the user out
+final class UnauthorizedFailure extends Failure { // 401/403; the auth interceptor decides about sign-out
   const UnauthorizedFailure({super.cause, super.stackTrace});
 }
 

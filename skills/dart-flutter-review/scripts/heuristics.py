@@ -130,7 +130,7 @@ def missing_codegen(root, diags_all, scope):
     return sorted(found)
 
 
-def split_cascades(root, out, scope):
+def split_cascades(root, out, scope, rc='0'):
     """(real diags in scope, cascade diags in scope, missing generated files, crash line or '')."""
     diags_all = parse_machine(out, root, None)
     inscope = set(scope)
@@ -141,18 +141,26 @@ def split_cascades(root, out, scope):
         real = [d for d in diags if not is_cascade(d)]
     else:
         casc, real = [], diags
-    return real, casc, missing, analyzer_crash(out)
+    return real, casc, missing, analyzer_crash(out, rc)
 
 
 CRASH_MARKERS = ('An unexpected error was encountered by the Analysis Server',
                  'Analysis server exited', 'Unhandled exception:')
 
 
-def analyzer_crash(out):
-    """One-line description of an analyzer / analysis-server crash, or ''."""
+def analyzer_crash(out, rc='0'):
+    """One-line description of an analyzer / analysis-server crash, or ''. `rc` is the exit code of `dart analyze`:
+    0 to 3 for a finished run, and above 0 only with issues to show. In machine format a clean run prints nothing,
+    so an empty output proves nothing on its own."""
     raw = open(out, errors='replace').read()
     marker = next((m for m in CRASH_MARKERS if m in raw), None)
     if not marker:
+        issues = any(split_machine(line) for line in raw.split('\n'))
+        said = next((l.strip()[:120] for l in raw.split('\n') if l.strip()), 'no output')
+        if rc not in ('0', '1', '2', '3') or rc != '0' and not issues:
+            return f"dart analyze exited {rc}: {said}"
+        if not issues and raw.strip() and 'No issues found' not in raw:
+            return f"unreadable output: {said}"
         return ''
     lines = [l.strip() for l in raw[raw.index(marker):].split('\n')]
     detail = next((l for l in lines[1:] if l and not l.startswith(('Please file', '#', 'http'))), '')
@@ -161,9 +169,9 @@ def analyzer_crash(out):
     return f"{marker.rstrip('.:')}: {detail[:120]}{where}".rstrip(': ')
 
 
-def cmd_analyzer(root, files, out, maxn):
+def cmd_analyzer(root, files, out, maxn, rc='0'):
     scope = read_scope(files)
-    diags, casc, missing, crash = split_cascades(root, out, scope)
+    diags, casc, missing, crash = split_cascades(root, out, scope, rc)
     if crash:
         # a stack trace is useless in a review; say what happened in one line
         print(f"  analyzer crashed ({crash}); results unavailable, not counted in CI. "
@@ -186,10 +194,8 @@ def cmd_analyzer(root, files, out, maxn):
             return
         if casc:
             print("  no other issues in scope")
-        elif 'No issues found' in raw or not raw.strip():
-            print("  no issues")
         else:
-            print("  no issues in scope" if '|' in raw else "  analyzer output:\n" + raw[:800])
+            print("  no issues in scope" if '|' in raw else "  no issues")
         return
     counts = defaultdict(int)
     for d in diags:
@@ -366,8 +372,8 @@ def is_theme_file(rel):
     return bool(re.search(r'(theme|color|colour|palette|style|token)', rel, re.I))
 
 
-def cmd_errors(root, files, out):
-    real, casc, _missing, crash = split_cascades(root, out, read_scope(files))
+def cmd_errors(root, files, out, rc='0'):
+    real, casc, _missing, crash = split_cascades(root, out, read_scope(files), rc)
     print(sum(1 for d in real if d[0] == 'ERROR'), sum(1 for d in casc if d[0] == 'ERROR'), 1 if crash else 0)
 
 
@@ -1069,6 +1075,8 @@ def section_gap(head, name, body):
     if m and m.group(1) == 'error':
         last = [l.strip() for l in body if l.strip()][-1:]      # a traceback ends with the exception
         return m.group(2) + (' - ' + last[0][:160] if last else '')
+    if name.startswith('SECURITY AUDIT') and any('could not parse scan.sh' in l for l in body):
+        return 'scan.sh printed no readable report'
     if any(name.startswith(k) for k in COMPACT_SKIP) or m and m.group(2).endswith('not installed'):
         return None
     if m:
@@ -1141,7 +1149,7 @@ def cmd_compact(path):
 def main():
     cmd, args = sys.argv[1], sys.argv[2:]
     if cmd == 'analyzer':
-        cmd_analyzer(args[0], args[1], args[2], int(args[3]))
+        cmd_analyzer(args[0], args[1], args[2], int(args[3]), *args[4:5])
     elif cmd == 'fix':
         cmd_fix(args[0], args[1], args[2], int(args[3]))
     elif cmd == 'mkoptions':
@@ -1151,7 +1159,7 @@ def main():
     elif cmd == 'grep':
         cmd_grep(args[0], args[1], int(args[2]), args[3], set(args[4:]))
     elif cmd == 'errors':
-        cmd_errors(args[0], args[1], args[2])
+        cmd_errors(*args[:4])
     elif cmd == 'context':
         cmd_context(args[0], args[1])
     elif cmd == 'scope':

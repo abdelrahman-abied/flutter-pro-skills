@@ -15,16 +15,24 @@ breaking change.
   failed, or when the refresh timed out or got a 5xx. It now compares the token
   that was sent with the stored one, gives the retry its own `try`, and signs
   out (once, with the tokens cleared) only when the server refuses the refresh
-  token. **If you copied the old version, update it.**
+  token. An outage reaches the caller as an outage, not as a 401. Cancelled
+  requests, a sign-out during the refresh, uploads and `get<String>` work too.
+  **If you copied the old version, update it.**
+- **The reference `TokenStorage.clear()`** deletes the two tokens instead of
+  everything in secure storage, which could hold a database key. `wipe()` is for
+  the first launch after an install.
 - **The isolate error listener (flutter-error-handling)** cast a string to
   `StackTrace` and threw. It now uses `StackTrace.fromString`.
 - **`review.sh --findings-only` no longer calls a crashed checker clean.** It
   starts with a `NOT CHECKED` section that names each checker or analyzer that
-  crashed or didn't run, with the error.
+  crashed or didn't run, with the error. That includes `dart analyze` dying
+  without output, a checker that prints no report, and an `arch_check.py` that
+  raises in `--ci` mode, which used to look like a violation.
 - **Missed before, reported now:**
   - SEC-005: an HTTP logger under `if (!kDebugMode)`, or after an
     `if (kDebugMode)` element in the same list. SEC-004, 006 and 011 use the
-    same guard logic;
+    same guard logic, which also stops counting `config.loginEnabled` as a log
+    flag and `flavor == Flavor.prodEu` as a debug flavor;
   - SEC-006: a certificate callback that does something else before
     `return true;`;
   - DS-005: themes that use `brightness: .dark`;
@@ -32,6 +40,7 @@ breaking change.
   - A11Y-007: a secret in `sendAnnouncement(view, message, …)`.
 - **False alarms removed:** HTTP PUTs such as `dio.put('/v1/user/password')`
   (SEC-001), `Text('Authorization')` (SEC-002), `audio.download()` (ARCH-101),
+  a logger after `if (!kDebugMode) return;` (SEC-005),
   `items.take(5)`, constant lists and lists of ready-made widgets (PERF-001),
   `clipBehavior: .hardEdge` (PERF-006), and an inline
   `compute((raw) => jsonDecode(raw), …)` callback (PERF-011).

@@ -1716,7 +1716,7 @@ def rules_imports(ctx):
                             ctx.hit('ARCH-003', f, ln, ev, severity='low', note='foundation.dart only')
                         elif pres == 'mvvm' and flutter_ui_use(f) == 'value':
                             ctx.hit('ARCH-003', f, ln, ev, severity='low',
-                                    note='value types only; import foundation.dart or `show` the type')
+                                    note='value types only; import them with `show`')
                         else:
                             ctx.hit('ARCH-003', f, ln, ev)
                     elif io or pkg in ('flutter_riverpod', 'hooks_riverpod', 'flutter_bloc', 'provider', 'get'):
@@ -1835,8 +1835,8 @@ def rules_imports(ctx):
 _PROVIDER_REPO_RE = re.compile(r'Repo(?:sitory)?Provider$')
 _IO_CALL_RE = re.compile(
     r'\bhttp\.(?:get|post|put|patch|delete|head|read|send)\s*\(|\bDio\s*\(|'
-    # dio, _dio, api_dio, authDio, but not a word that ends in "dio" (audio, radio, studio)
-    r'\b(?:_?[dD]io|\w+_dio|\w*[a-z0-9]Dio)\s*!?\s*\.\s*'
+    # dio, _dio, authDio, apidio, dio2, but not a word that ends in "dio" (audio, myRadio, studio)
+    r'\b(?:\w*(?:Dio|DIO)|(?!\w*(?:[aA]u|[rR]a|[sS]tu|[cC]ar|[sS]ta|[pP]resi)dio(?![a-z]))\w*dio)\d*_?\s*!?\s*\.\s*'
     r'(?:get|post|put|patch|delete|request|fetch|download|getUri|postUri)\s*[<(]|'
     r'\b(?:widget\s*\.\s*)?_?\w*(?:[hH]ttp[cC]lient|[cC]lient|[hH]ttp)\s*!?\s*\.\s*(?:get|post|put|patch|delete|head|send)\s*[<(]|'
     r'\bSharedPreferences\.getInstance\s*\(|\bFirebase(?:Firestore|Auth|Storage|Database|Functions)\.instance\b|'

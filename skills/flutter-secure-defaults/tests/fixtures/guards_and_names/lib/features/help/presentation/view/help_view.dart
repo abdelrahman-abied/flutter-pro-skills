@@ -18,5 +18,11 @@ class HelpView extends StatelessWidget {
     request.headers['Authorization'] = token; // expect: SEC-002
     request.headers.putIfAbsent('Authorization', () => token); // expect: SEC-002
     request.send(headers: {'Authorization': token}); // expect: SEC-002
+    request.headers
+      ..set('Accept', 'application/json')
+      ..set('Authorization', token); // expect: SEC-002
+    _addHeader('Authorization', token); // expect: SEC-002
+    client.header('Authorization', token); // expect: SEC-002
+    h.set('Authorization', token); // expect: SEC-002
   }
 }
