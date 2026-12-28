@@ -198,5 +198,19 @@ python3 -I "$CHECK" "$TMP/nolib" --json > "$TMP/n.json"; rc=$?
 [ $rc = 0 ] && pass "no lib/: exit 0" || bad "no lib/: exit 0 (got $rc)"
 assert "no lib/: empty report" "$TMP/n.json" "d['findings'] == [] and d['stats']['files'] == 0"
 
+# --- the reference's isolate error listener, extracted from the markdown and run on a real uncaught error
+if command -v dart >/dev/null 2>&1; then
+  python3 -I - "$SKILL/references/global-handlers.md" "$HERE/snippets/isolate_listener_probe.dart" > "$TMP/listener.dart" <<'PY'
+import re, sys
+ref, probe = (open(p, encoding='utf-8').read() for p in sys.argv[1:3])
+print(probe.replace('// SNIPPET', re.search(r'Isolate\.current\.addErrorListener\(.*?\.sendPort\);', ref, re.S).group(0)))
+PY
+  dart run "$TMP/listener.dart" > "$TMP/listener.txt" 2>&1; rc=$?
+  [ $rc = 0 ] && pass "global-handlers.md: the isolate listener records the error and its stack" \
+    || bad "global-handlers.md: the isolate listener (exit $rc): $(head -3 "$TMP/listener.txt" | tr '\n' '|')"
+else
+  echo "SKIP isolate error listener (no dart on PATH)"
+fi
+
 [ $fail = 0 ] && echo "ALL flutter-error-handling TESTS PASSED" || echo "flutter-error-handling: SOME TESTS FAILED"
 exit $fail

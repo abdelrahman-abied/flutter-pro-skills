@@ -5,6 +5,46 @@ All notable changes to this project are documented here. The project follows
 `SEC-0xx`, …) are part of the public contract: renaming or removing one is a
 breaking change.
 
+## [Unreleased]
+
+### Fixed
+
+- **The reference `AuthInterceptor` (flutter-secure-defaults).** It refreshed
+  once per failed request: `QueuedInterceptor` runs parallel 401s in turn, but
+  doesn't merge them. It also signed the user out when the retried request
+  failed, or when the refresh timed out or got a 5xx. It now compares the token
+  that was sent with the stored one, gives the retry its own `try`, and signs
+  out (once, with the tokens cleared) only when the server refuses the refresh
+  token. **If you copied the old version, update it.**
+- **The isolate error listener (flutter-error-handling)** cast a string to
+  `StackTrace` and threw. It now uses `StackTrace.fromString`.
+- **`review.sh --findings-only` no longer calls a crashed checker clean.** It
+  starts with a `NOT CHECKED` section that names each checker or analyzer that
+  crashed or didn't run, with the error.
+- **Missed before, reported now:**
+  - SEC-005: an HTTP logger under `if (!kDebugMode)`, or after an
+    `if (kDebugMode)` element in the same list. SEC-004, 006 and 011 use the
+    same guard logic;
+  - SEC-006: a certificate callback that does something else before
+    `return true;`;
+  - DS-005: themes that use `brightness: .dark`;
+  - PERF-001: `for (final (i, x) in items.indexed)` and other patterns;
+  - A11Y-007: a secret in `sendAnnouncement(view, message, …)`.
+- **False alarms removed:** HTTP PUTs such as `dio.put('/v1/user/password')`
+  (SEC-001), `Text('Authorization')` (SEC-002), `audio.download()` (ARCH-101),
+  `items.take(5)`, constant lists and lists of ready-made widgets (PERF-001),
+  `clipBehavior: .hardEdge` (PERF-006), and an inline
+  `compute((raw) => jsonDecode(raw), …)` callback (PERF-011).
+- **Renamed and removed APIs:** `AsyncValue.value` instead of `valueOrNull`
+  (Riverpod 3), `DisplayFeature`, `SemanticsService.sendAnnouncement`,
+  `isSemantics`, where `ThemeMode` comes from, and which
+  `GlobalMaterialLocalizations` to use with `material_ui`.
+
+### Added
+
+- Tests that extract the interceptor and the isolate listener from the
+  references and run them, and a validator check for outdated API names.
+
 ## [1.8.1] - 2026-12-18
 
 Flutter 3.50 and Dart 3.14.

@@ -62,8 +62,9 @@ expect(find.bySemanticsLabel(RegExp('123456')), findsNothing);
 handle.dispose();
 ```
 
-- `containsSemantics(...)` checks only the properties you name, which
-  survives framework changes better than `matchesSemantics`.
+- `isSemantics(...)` checks only the properties you name, which survives
+  framework changes better than `matchesSemantics`. (It replaces the deprecated
+  `containsSemantics`; older SDKs have only that one.)
 - `tester.semantics.find(...)` and `SemanticsFinder` (newer SDKs) query the
   semantics tree directly.
 - The framework's own tests use `SemanticsTester` and `TestSemantics` to

@@ -1207,10 +1207,9 @@ class Model(object):
             return mm.group(1)
         bv = df.code[args['brightness'][0]:args['brightness'][1]].strip() if 'brightness' in args else ''
         if bv:
-            if re.match(r'^Brightness\s*\.\s*dark$', bv):
-                return 'dark'
-            if re.match(r'^Brightness\s*\.\s*light$', bv):
-                return 'light'
+            bm = re.match(r'^(?:(?:\w+\s*\.\s*)?Brightness)?\s*\.\s*(dark|light)$', bv)   # or a dot shorthand
+            if bm:
+                return bm.group(1)
             return 'param'
         if 'colorScheme' in args:
             cs = df.code[args['colorScheme'][0]:args['colorScheme'][1]]

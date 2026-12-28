@@ -156,7 +156,8 @@ padding, or no height at all.
 
 **Detects:** a `Semantics(label:/value:/hint:/increasedValue:/decreasedValue:)`,
 a `semanticsLabel:`/`semanticLabel:`/`semanticsValue:` argument, or the
-message of `SemanticsService.announce`/`sendAnnouncement`, whose identifiers
+message of `SemanticsService.sendAnnouncement` (its second argument) or the
+deprecated `announce` (its first), whose identifiers
 (including string interpolations) name a password, PIN, OTP, token, CVV,
 secret, API or private key, or credential. Identifiers that also say *label,
 hint, title, error, length, count, visible, obscure, status…* and l10n
@@ -228,7 +229,7 @@ ternary in an immich dialog; branch detection was added (fixture
 **Medium** · mvn, mvvm, bloc, getx, provider, riverpod, mvc (any file with
 the `logic` or `state` role)
 
-**Detects:** `SemanticsService.announce(` or `sendAnnouncement(` in a
+**Detects:** `SemanticsService.sendAnnouncement(` or `announce(` in a
 notifier, view model, bloc, cubit, controller or state file.
 **Why:** announcements need localised text and a `TextDirection` from the
 view. Logic that announces can't be localised properly or tested without a

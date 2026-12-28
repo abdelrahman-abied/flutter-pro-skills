@@ -115,8 +115,8 @@ Detect the pattern first: run `../flutter-architecture/scripts/arch_check.py --j
 
 Persist the theme choice as a string or enum name through the persistence
 layer (`flutter-persistence`). The logic layer holds `ThemeMode` (a plain
-enum from `foundation`/`material` that ARCH-009 accepts as a value type). It
-never holds a `ThemeData`.
+enum from the Material library, not from `foundation`; ARCH-009 accepts it as a
+value type, so import it with `show ThemeMode`). It never holds a `ThemeData`.
 
 ## 4. Semantic values from logic, tokens in the view
 

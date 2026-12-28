@@ -28,6 +28,7 @@
 #   --max <n>        max example locations printed per rule / heuristic (default 5)
 #   --findings-only  print only the checker findings at low or above (and analyzer errors/warnings), compactly:
 #                    for an agent checking its own change once, instead of running each checker
+#                    (a checker that failed or was skipped is listed first, under NOT CHECKED)
 #   --ci             CI mode: exit 1 on new architecture violations at or above --fail-on, or on analyzer errors
 #   --fail-on <sev>  lowest architecture severity that fails --ci (default high)
 #   --baseline <f>   arch_check baseline (arch-baseline@1): report only architecture violations not in it
@@ -78,7 +79,7 @@ if [[ $FINDINGS_ONLY == 1 ]]; then
   ARGS=(); for a in "$@"; do [[ "$a" == --findings-only ]] || ARGS+=("$a"); done
   OUT="$(mktemp "${TMPDIR:-/tmp}/dart-review-compact.XXXXXX")"
   bash "${BASH_SOURCE[0]}" "${ARGS[@]}" --no-extra > "$OUT" 2>&1; rc=$?
-  [[ $rc == 2 ]] && { cat "$OUT"; rm -f "$OUT"; exit 2; }
+  [[ $rc -gt 1 ]] && { cat "$OUT"; rm -f "$OUT"; exit $rc; }   # a usage error, or the run died: no verdict to compact
   python3 -I "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/heuristics.py" compact "$OUT"
   rm -f "$OUT"; exit $rc
 fi
@@ -288,7 +289,7 @@ run_sibling() {
     } | tee "$SEC/$key.txt"
   else
     { echo "== $header (error: $(basename "$script") exited $SIB_RC)"
-      cat "$WORK/$key.out" "$WORK/$key.err" | sed 's/^/  /' | head -n 20; } | tee "$SEC/$key.txt"
+      { head -n 10 "$WORK/$key.out"; tail -n 10 "$WORK/$key.err"; } | sed 's/^/  /'; } | tee "$SEC/$key.txt"
   fi
   echo
 }
@@ -346,7 +347,7 @@ if [[ $AUDIT == 1 ]]; then
           "$WORK/audit.json" "$MAX"; } | tee "$SEC/audit.txt"
     else
       { echo "== SECURITY AUDIT (error: scan.sh exited $AUDIT_RC)"
-        cat "$WORK/audit.json" "$WORK/audit.err" | sed 's/^/  /' | head -n 20; } | tee "$SEC/audit.txt"
+        { head -n 10 "$WORK/audit.json"; tail -n 10 "$WORK/audit.err"; } | sed 's/^/  /'; } | tee "$SEC/audit.txt"
     fi
   fi
   echo

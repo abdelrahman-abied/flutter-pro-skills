@@ -130,11 +130,11 @@ fails, a timer ends), a screen-reader user needs to hear it.
 - **Live region**: wrap the changing text in `Semantics(liveRegion: true)`.
   The platform re-reads it when its label changes. Good for status lines and
   inline errors.
-- **Announcement**: `SemanticsService.announce(message, textDirection)` for a
-  one-time event without a visible line (an item was added to the cart, a
-  background upload finished). Newer Flutter versions also offer
-  `SemanticsService.sendAnnouncement(view, message, textDirection)`; use
-  whichever the project's SDK provides.
+- **Announcement**: `SemanticsService.sendAnnouncement(view, message,
+  textDirection)` for a one-time event without a visible line (an item was
+  added to the cart, a background upload finished). It replaces
+  `announce(message, textDirection)`, which is deprecated because it can't work
+  with several windows. Use `announce` only on an SDK without the new method.
 
 Announce from the view, never from logic (A11Y-011). The message must be
 localised and needs the current text direction, and both come from the
@@ -142,7 +142,7 @@ localised and needs the current text direction, and both come from the
 `placement-by-architecture.md` for the code per pattern.
 
 ```dart
-SemanticsService.announce(l10n.itemAdded(item.name), Directionality.of(context));
+SemanticsService.sendAnnouncement(View.of(context), l10n.itemAdded(item.name), Directionality.of(context));
 ```
 
 Keep announcements short and rare. Announcing every keystroke or every list
@@ -164,11 +164,11 @@ services are malware that asks for the permission to read the screen.
 ```dart
 // BAD
 Semantics(value: _otpController.text, child: const OtpBoxes())
-SemanticsService.announce('Your code is $otp', TextDirection.ltr);
+SemanticsService.sendAnnouncement(View.of(context), 'Your code is $otp', TextDirection.ltr);
 
 // GOOD
 Semantics(value: l10n.digitsEntered(_otpController.text.length, 6), child: const OtpBoxes())
-SemanticsService.announce(l10n.codeFilled, Directionality.of(context));
+SemanticsService.sendAnnouncement(View.of(context), l10n.codeFilled, Directionality.of(context));
 ```
 
 - **AVOID** announcing personal data (names, balances, addresses, health

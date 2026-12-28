@@ -1,0 +1,6 @@
+name: dart3_syntax
+environment:
+  sdk: ^3.10.0
+dependencies:
+  flutter:
+    sdk: flutter

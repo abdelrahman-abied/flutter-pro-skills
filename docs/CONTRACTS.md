@@ -1810,6 +1810,7 @@ views never call `FirebaseFirestore.instance`.
     candidates, the PASS PLAN and the security audit.
   - It's for an agent checking its own change once; it isn't a review report.
     Exit codes are unchanged.
+  - It never calls an unchecked area clean (§44).
 - **Scaffold step 3: decide, state the choice, write.** The agent asks only
   when the architecture is ambiguous (low confidence, the pattern looks
   wrong, or two patterns with no declared target). In a non-interactive run
@@ -1941,3 +1942,28 @@ views never call `FirebaseFirestore.instance`.
   page never mentions are hand-written, and are carried over by verbatim
   heading. `tools/` is a maintainer folder: it isn't in the npm `files` list,
   so it isn't installed. ED-<slug> IDs don't depend on it.
+
+## 44. After v1.8.1 as built: corrections
+
+- **`review.sh --findings-only` says what it couldn't check.** A checker or the
+  analyzer that crashed, was skipped or gave no verdict is listed first, under
+  `== NOT CHECKED (n): not a clean result; …`, with the script's name, exit code
+  and last error line. `(analyzer clean)` is printed only when the analyzer ran.
+  Skills that aren't installed get one line. An empty scope says that nothing
+  was checked. When review.sh itself fails (exit 2), its message is printed and
+  the code is passed on. In the full report, a failed section also shows the end
+  of stderr, where the exception is. The other sections and exit codes are
+  unchanged.
+- **Debug guards are evaluated, not matched** (SEC-004, 005, 006, 011):
+  negation, `&&`/`||`, `else`, ternaries, flavor checks and the scope of a
+  collection `if` count. Rule IDs, severities and the JSON are unchanged.
+- **Reference code that carries a security or crash guarantee is run by a
+  test.** `flutter-secure-defaults` extracts its `AuthInterceptor` and
+  `flutter-error-handling` its isolate listener from the markdown, and each
+  suite runs that code. Both skip when `dart` (or dio) isn't available. Keep the
+  §1.2 heading and the first ```` ```dart ```` block under it as the extraction
+  point.
+- **Renamed or removed APIs stay out of the text.** `tests/validate_skills.py`
+  has an `OUTDATED` list (pattern, replacement) that it checks in every skill's
+  markdown. A line that names the old API to explain the change is allowed when
+  it also says "deprecated", "older", "removed", "renamed" or "Riverpod 2".

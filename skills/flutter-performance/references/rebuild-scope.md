@@ -51,8 +51,9 @@ final total = ref.watch(cartNotifierProvider.select((s) => s.total));
 - With a **sealed state**, select a derived value:
   `ref.watch(p.select((s) => s is CartLoaded ? s.items.length : 0))`.
 - With **AsyncValue**, select through it:
-  `ref.watch(p.select((a) => a.valueOrNull?.title))`. In another provider use
-  `ref.watch(p.selectAsync((s) => s.title))`.
+  `ref.watch(p.select((a) => a.value?.title))`. On Riverpod 2 use `valueOrNull`,
+  because `value` there rethrows the error; Riverpod 3 removed `valueOrNull`. In
+  another provider use `ref.watch(p.selectAsync((s) => s.title))`.
 - Move watches into a small `Consumer` (or a child `ConsumerWidget`) when only
   part of the page depends on them.
 - `ref.read` in callbacks, `ref.watch` in `build`, `ref.listen` for one-time

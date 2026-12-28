@@ -10,6 +10,7 @@ Checks (agentskills.io/specification + docs/CONTRACTS.md §2):
   - references > 300 lines start with a Contents section
   - no vendor-tool instructions (Skill tool, Agent tool, Task tool, ToolSearch, PostToolUse...) outside
     lines that also say "e.g."/"for example"/"such as" (labelled examples are allowed)
+  - no renamed or removed Flutter/package APIs (OUTDATED), unless the line or its neighbours say that it's old
 Stdlib only. Exit 1 on any error.
 """
 import os
@@ -21,6 +22,13 @@ SKILLS = os.path.join(ROOT, 'skills')
 NAME_RE = re.compile(r'^[a-z0-9]+(?:-[a-z0-9]+)*$')
 VENDOR_RE = re.compile(r'\b(Skill tool|Agent tool|Task tool|ToolSearch|PostToolUse|Read tool|Edit tool|Write tool)\b')
 EXAMPLE_RE = re.compile(r'e\.g\.|for example|such as|example|like |\(.*Claude Code.*\)|Claude Code', re.I)
+OUTDATED = [  # (pattern, what to write instead)
+    (re.compile(r'(?<!get )\bvalueOrNull\b'), 'AsyncValue.value (Riverpod 3 removed valueOrNull)'),
+    (re.compile(r'\bTwoDimensionalDisplayFeature\b'), 'DisplayFeature'),
+    (re.compile(r'\bSemanticsService\s*\.\s*announce\b'), 'SemanticsService.sendAnnouncement(view, message, textDirection)'),
+    (re.compile(r'\bcontainsSemantics\b'), 'isSemantics'),
+]
+OLD_API_RE = re.compile(r'\b(?:deprecated|older|removed|renamed|Riverpod 2)\b')
 PATH_RE = re.compile(r'`((?:references|scripts|assets|tests)/[\w./-]+)`')
 
 errors, warnings = [], []
@@ -88,6 +96,11 @@ for skill in sorted(os.listdir(SKILLS)):
         for i, line in enumerate(t.split('\n'), 1):
             if VENDOR_RE.search(line) and not EXAMPLE_RE.search(line):
                 errors.append(f'{tag}: {os.path.relpath(f, d)}:{i} vendor-specific tool instruction: {line.strip()[:90]}')
+        lines = t.split('\n')
+        for i, line in enumerate(lines):
+            for pat, instead in OUTDATED:
+                if pat.search(line) and not OLD_API_RE.search(' '.join(lines[max(0, i - 1):i + 2])):
+                    errors.append(f'{tag}: {os.path.relpath(f, d)}:{i + 1} outdated API, use {instead}: {line.strip()[:90]}')
         if '/references/' in f and t.count('\n') > 300 and not re.search(r'^##\s+Contents', t, re.M):
             errors.append(f'{tag}: {os.path.relpath(f, d)} is >300 lines without a "## Contents" section')
     print(f'PASS skill {skill}: name ok, description {len(desc)} chars, {n} lines' if not any(e.startswith(tag + ':') for e in errors) else f'FAIL skill {skill}')

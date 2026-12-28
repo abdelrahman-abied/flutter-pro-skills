@@ -204,7 +204,8 @@ otherwise · all profiles
   the theme that lacks it;
 - an extension read with `!` that no `ThemeData` registers at all.
 
-Brightness comes from `ThemeData.light()/dark()`, `brightness:`, the colour
+Brightness comes from `ThemeData.light()/dark()`, `brightness:`
+(`Brightness.dark` or `.dark`), the colour
 scheme's brightness, or the name of the variable or function that builds it
 (`darkTheme`, `buildDark…`). A theme built from a `brightness` parameter
 counts as both.

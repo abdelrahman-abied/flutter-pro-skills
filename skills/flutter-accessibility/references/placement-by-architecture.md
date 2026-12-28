@@ -24,7 +24,7 @@ announces it. Judge code by the pattern the project uses (detect it with
 |---|---|---|
 | labels, hints, tooltips, roles (`button`, `header`), `MergeSemantics` | the view, or a shared component | logic, state, repositories |
 | semantic *facts*: status, counts, selection, progress | state / logic fields (enums, ints, bools) | pre-built sentences in state |
-| one-time announcements | an effect or status emitted by logic, spoken by a listener in the view | `SemanticsService.announce` inside logic (A11Y-011) |
+| one-time announcements | an effect or status emitted by logic, spoken by a listener in the view | `SemanticsService.sendAnnouncement` inside logic (A11Y-011) |
 | text-scale and reduced-motion reads | the view (`MediaQuery.textScalerOf`, `disableAnimationsOf`) | logic |
 | colours and contrast | the theme (`ColorScheme`, `ThemeExtension`) | feature widgets, logic |
 | focus nodes, traversal groups | the view's `State` | providers, blocs (ARCH-109) |
@@ -57,7 +57,7 @@ class CartEffectNotifier extends _$CartEffectNotifier {
 // presentation/view/cart_view.dart
 ref.listen(cartEffectNotifierProvider, (_, effect) {
   if (effect case CartItemAdded(:final name)) {
-    SemanticsService.announce(context.l10n.itemAdded(name), Directionality.of(context));
+    SemanticsService.sendAnnouncement(View.of(context), context.l10n.itemAdded(name), Directionality.of(context));
   }
 });
 ```
@@ -73,7 +73,7 @@ from loading to data or error.
 ```dart
 ref.listen(searchProvider, (prev, next) {
   if (prev?.isLoading == true && next.hasValue) {
-    SemanticsService.announce(l10n.resultsFound(next.value!.length), Directionality.of(context));
+    SemanticsService.sendAnnouncement(View.of(context), l10n.resultsFound(next.value!.length), Directionality.of(context));
   }
 });
 ```
@@ -93,9 +93,9 @@ void initState() {
 void _onSave() {
   final command = widget.viewModel.save;
   if (command.completed) {
-    SemanticsService.announce(AppLocalizations.of(context).saved, Directionality.of(context));
+    SemanticsService.sendAnnouncement(View.of(context), AppLocalizations.of(context).saved, Directionality.of(context));
   } else if (command.error) {
-    SemanticsService.announce(AppLocalizations.of(context).saveFailed, Directionality.of(context));
+    SemanticsService.sendAnnouncement(View.of(context), AppLocalizations.of(context).saveFailed, Directionality.of(context));
   }
 }
 ```
@@ -120,7 +120,7 @@ BlocListener<CheckoutBloc, CheckoutState>(
       CheckoutStatus.failure => l10n.orderFailed,
       _ => null,
     };
-    if (message != null) SemanticsService.announce(message, Directionality.of(context));
+    if (message != null) SemanticsService.sendAnnouncement(View.of(context), message, Directionality.of(context));
   },
   child: const CheckoutForm(),
 )
@@ -144,7 +144,7 @@ The controller exposes `Rx` fields. Set up the worker from the view (or from
 // in the view's State or a GetView's build-once hook
 ever<SyncStatus>(controller.status, (status) {
   if (status == SyncStatus.done) {
-    SemanticsService.announce('sync_done'.tr, Directionality.of(context));
+    SemanticsService.sendAnnouncement(View.of(context), 'sync_done'.tr, Directionality.of(context));
   }
 });
 ```
@@ -162,7 +162,7 @@ Future<void> _refresh() async {
   final items = await widget.repository.load();
   if (!mounted) return;
   setState(() => _items = items);
-  SemanticsService.announce(AppLocalizations.of(context).updated, Directionality.of(context));
+  SemanticsService.sendAnnouncement(View.of(context), AppLocalizations.of(context).updated, Directionality.of(context));
 }
 ```
 

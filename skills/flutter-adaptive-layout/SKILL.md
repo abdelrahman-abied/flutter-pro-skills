@@ -149,7 +149,7 @@ positives. Suppress a deliberate case in the code, with a reason:
    layer), give the list a `PageStorageKey`, and on compact push the detail
    route for the same id.
 7. CONSIDER foldables: read `MediaQuery.displayFeaturesOf(context)` and
-   keep panes off a hinge (`TwoDimensionalDisplayFeature` bounds), or use
+   keep panes off a hinge (the `bounds` of its `DisplayFeature`), or use
    `TwoPane`-style splitting that respects it.
 
 **Orientation, windows and insets**

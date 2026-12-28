@@ -1,0 +1,9 @@
+name: guards_and_names
+environment:
+  sdk: ^3.10.0
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^3.0.0
+  dio: ^5.12.0
+  hive_ce: ^2.0.0

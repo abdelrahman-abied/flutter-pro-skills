@@ -167,9 +167,10 @@ from a scan that didn't run.
    state.
 3. **One HTTP client and one interceptor add the header.** Widgets, logic and
    use cases never build `Authorization` (SEC-002). Refresh happens in that
-   interceptor: one refresh at a time (`QueuedInterceptor`), on a second client
-   without the auth interceptor, a single retry, and sign-out when the refresh
-   fails.
+   interceptor: one refresh for all parallel 401s (`QueuedInterceptor`, plus
+   comparing the sent token with the stored one), on a second client without
+   the auth interceptor, a single retry, and sign-out only when the server
+   refuses the refresh token, not on a timeout or a 5xx.
 4. **Logout wipes everything.** Delete the tokens, clear user caches and
    databases, cancel in-flight requests, reset session state, clear WebView
    cookies, and sign out of the Firebase, Google or Apple SDKs. On iOS the

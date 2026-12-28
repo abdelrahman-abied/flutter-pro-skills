@@ -20,7 +20,7 @@ Script rules (`A11Y-0xx`, full detail in `references/rules.md`):
 | A11Y-008 | low-contrast-color-scheme | Medium | a `ColorScheme` on-colour pair below 4.5:1, computed from literal colours |
 | A11Y-009 | exclude-semantics-hides-control | Medium | `ExcludeSemantics` around a control, or `excludeFromSemantics: true` on a tap with no replacement |
 | A11Y-010 | multiple-autofocus | Low | two `autofocus: true` widgets built together in one screen |
-| A11Y-011 | announcement-in-logic | Medium | `SemanticsService.announce` in a notifier, view model, bloc or controller |
+| A11Y-011 | announcement-in-logic | Medium | `SemanticsService.sendAnnouncement` (or the older `announce`) in a notifier, view model, bloc or controller |
 
 Reading-level findings (`A11Y-<slug>`; the checker can't see these):
 
@@ -77,12 +77,12 @@ Use the suite's finding format (`dart-flutter-review` merges them):
 ### [HIGH] The one-time code is read aloud
 - id: A11Y-007
 - where: lib/features/auth/presentation/view/otp_view.dart:25
-- evidence: `SemanticsService.announce('Your code is $otp', TextDirection.ltr)`
+- evidence: `SemanticsService.sendAnnouncement(View.of(context), 'Your code is $otp', TextDirection.ltr)`
 - rule: describe the state, never the secret (flutter-accessibility › semantics-and-labels.md §6)
 - why: anyone near the phone hears the code, and accessibility services receive it as text
 - fix: |
     // notifier: emit OtpEffect.codeFilled; view (ref.listen):
-    SemanticsService.announce(l10n.codeFilled, Directionality.of(context));
+    SemanticsService.sendAnnouncement(View.of(context), l10n.codeFilled, Directionality.of(context));
 - confidence: confirmed
 ```
 

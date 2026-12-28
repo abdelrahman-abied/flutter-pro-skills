@@ -78,8 +78,10 @@ pub, build_runner or the analyzer itself.
    `bash <skills-dir>/dart-flutter-review/scripts/review.sh <project-root> --diff HEAD --findings-only`.
    It runs every checker in the suite and prints only what is left at low or
    above (plus analyzer errors and warnings), each with its fix. Fix those and
-   run it again. Don't run the checkers one by one: each run adds a turn and
-   its whole output to the context, which is what makes a feature expensive.
+   run it again. A `NOT CHECKED` section means a checker crashed or couldn't
+   run, so say so instead of calling the feature clean. Don't run the checkers
+   one by one: each run adds a turn and its whole output to the context, which
+   is what makes a feature expensive.
 
 ### The screen's cross-cutting rules (no need to load the specialists)
 

@@ -1062,11 +1062,35 @@ COMPACT_SKIP = ('CONTEXT', 'FORMAT', 'AUTO-FIXABLE', 'EXTRA LINTS', 'CANDIDATES'
                 'TEST GAPS', 'TEST SMELLS', 'SECURITY AUDIT', 'CI RESULT')
 
 
+def section_gap(head, name, body):
+    """Why a section can't vouch for its area (it failed, was skipped or is incomplete), or None if it can.
+    A sibling skill that isn't installed is the user's choice, not a gap; cmd_compact names those in one line."""
+    m = re.search(r'\((error|skipped): (.*)\)\s*$', head)
+    if m and m.group(1) == 'error':
+        last = [l.strip() for l in body if l.strip()][-1:]      # a traceback ends with the exception
+        return m.group(2) + (' - ' + last[0][:160] if last else '')
+    if any(name.startswith(k) for k in COMPACT_SKIP) or m and m.group(2).endswith('not installed'):
+        return None
+    if m:
+        return 'skipped, ' + m.group(2)
+    if name.startswith('ANALYZER'):
+        for l in body:
+            if re.match(r'^  (?:analyzer crashed|codegen:)', l):
+                return l.strip()
+        if not any(re.match(r'^  (?:no (?:other )?issues\b|\d+ (?:error|warning|info)\b)', l) for l in body):
+            return 'no result from `dart analyze`; run it yourself'
+    return None
+
+
 def cmd_compact(path):
     """Keep only finding groups (and their example locations) from the checker sections, for an agent that
     checks its own change once: one short answer instead of 20 sections. Test gaps are left out on purpose
-    (the agent that just wrote the code is writing its tests); the analyzer keeps its errors and warnings."""
+    (the agent that just wrote the code is writing its tests); the analyzer keeps its errors and warnings.
+    Whatever failed or did not run comes first: "none" must never cover for a checker that crashed."""
     text = open(path, errors='replace').read()
+    if re.search(r'^No Dart files in scope\.$', text, re.M):
+        print('== FINDINGS: nothing was checked (no Dart files in scope)')
+        return
     sections, cur = [], None
     for line in text.split('\n'):
         if line.startswith('== '):
@@ -1074,11 +1098,17 @@ def cmd_compact(path):
             sections.append(cur)
         elif cur is not None:
             cur[1].append(line)
-    out, n_groups = [], 0
+    out, gaps, absent, n_groups, analyzed = [], [], [], 0, False
     for head, body in sections:
         name = head[3:].split(' (')[0].strip()
+        gap = section_gap(head, name, body)
+        if gap:
+            gaps.append('  %s: %s' % (name, gap))
         if any(name.startswith(k) for k in COMPACT_SKIP):
             continue
+        if head.endswith('not installed)'):
+            absent.append(name)
+        analyzed = analyzed or name.startswith('ANALYZER') and not gap
         keep, take = [], False
         for line in body:
             is_group = bool(re.match(r'^\s{2}\[[A-Z]', line)) or (name.startswith('ANALYZER') and re.match(r'^\s{2}(ERROR|WARNING)\s', line))
@@ -1094,11 +1124,18 @@ def cmd_compact(path):
         if keep:
             out.append(head.split(' (')[0] if not head.startswith('== ANALYZER') else '== ANALYZER')
             out.extend(keep)
-    if not out:
-        print('== FINDINGS: none at low or above in any checker (analyzer clean)')
-    else:
+    if gaps:
+        print('== NOT CHECKED (%d): not a clean result; fix the cause and run it again, or review these areas by reading' % len(gaps))
+        print('\n'.join(gaps))
+    if out:
         print('== FINDINGS (%d group(s); fix these, then run it again)' % n_groups)
         print('\n'.join(out))
+    elif gaps:
+        print('== FINDINGS: none at low or above in the checkers that ran')
+    else:
+        print('== FINDINGS: none at low or above in any checker' + (' (analyzer clean)' if analyzed else ''))
+    if absent:
+        print('  (skill not installed, so not checked: %s)' % ', '.join(absent))
 
 
 def main():

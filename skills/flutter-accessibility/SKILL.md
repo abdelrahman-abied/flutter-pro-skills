@@ -1,6 +1,6 @@
 ---
 name: flutter-accessibility
-description: Write and review accessible Flutter UI, placed by the app's own architecture. Covers the semantics tree (Semantics, MergeSemantics, ExcludeSemantics, semanticLabel, icon-button tooltips, live regions, SemanticsService.announce), labels from l10n, 48 dp tap targets, WCAG contrast for ColorScheme pairs, text scaling to 200 percent, focus order, keyboard and switch access, reduced motion, and screen-reader tests with meetsGuideline and TalkBack or VoiceOver. Logic exposes status and one-time effects and the view speaks them, in MVN, MVVM, Bloc, Provider or GetX. Secrets never reach the semantics tree. Includes an A11Y checker. Use it whenever you build or review a screen, icon button, custom control or theme, or someone says "accessibility", "a11y", "screen reader", "TalkBack", "VoiceOver", "contrast" or "font size". For tokens use flutter-design-system, for hard-coded strings flutter-i18n.
+description: Write and review accessible Flutter UI, placed by the app's own architecture. Covers the semantics tree (Semantics, MergeSemantics, ExcludeSemantics, semanticLabel, icon-button tooltips, live regions, announcements), labels from l10n, 48 dp tap targets, WCAG contrast for ColorScheme pairs, text scaling to 200 percent, focus order, keyboard and switch access, reduced motion, and screen-reader tests with meetsGuideline and TalkBack or VoiceOver. Logic exposes status and one-time effects and the view speaks them, in MVN, MVVM, Bloc, Provider or GetX. Secrets never reach the semantics tree. Includes an A11Y checker. Use it whenever you build or review a screen, icon button, custom control or theme, or someone says "accessibility", "a11y", "screen reader", "TalkBack", "VoiceOver", "contrast" or "font size". For tokens use flutter-design-system, for hard-coded strings flutter-i18n.
 license: MIT
 metadata:
   author: abdelrahman-abied
@@ -35,7 +35,7 @@ The core split holds in every pattern:
   controller exposes a status enum, a count or a sealed result, and emits a
   one-time effect when something should be announced. It never builds
   user-facing strings, never holds a `BuildContext`, and never calls
-  `SemanticsService.announce` (A11Y-011).
+  `SemanticsService.sendAnnouncement` (A11Y-011).
 - **Labels come from l10n**, like every other user-facing string. This skill
   flags a *missing* label. `flutter-i18n` (I18N-010) flags a hard-coded one.
 - **Secrets stay out of the semantics tree.** A screen reader speaks what the
@@ -124,8 +124,9 @@ positives. Suppress a deliberate case in the code, with a reason:
    true)` for cards, `ExcludeSemantics` only for duplicate or decorative
    content and never around a control (A11Y-009).
 5. Announce async results with a live region (`Semantics(liveRegion: true)`)
-   or `SemanticsService.announce`, called from the view's listener with
-   localised text and `Directionality.of(context)` (A11Y-011).
+   or `SemanticsService.sendAnnouncement`, called from the view's listener with
+   `View.of(context)`, localised text and `Directionality.of(context)`
+   (A11Y-011). It replaces the deprecated `announce`.
 6. Don't encode meaning in colour alone. Pair red and green with an icon,
    text or `Semantics(value:)`.
 

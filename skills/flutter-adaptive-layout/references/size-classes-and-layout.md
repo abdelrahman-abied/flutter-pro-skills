@@ -246,7 +246,7 @@ class _InboxPageState extends State<InboxPage> {
   `postureHalfOpened`).
 - A vertical hinge splits the window in two; keep panes on either side and
   keep tap targets off the fold (ADAPT-content-under-hinge).
-- `DisplayFeatureSubScreen` (Material) positions dialogs and sheets on one
+- `DisplayFeatureSubScreen` (widgets library) positions dialogs and sheets on one
   side of the hinge; Material dialogs already use it.
 
 ```dart

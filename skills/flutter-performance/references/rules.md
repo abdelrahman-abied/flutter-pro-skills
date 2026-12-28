@@ -61,9 +61,11 @@ false positives calibration found and how the rule avoids them.
 **Medium** (Low when the list mixes fixed children with one data loop, or
 scrolls horizontally) · all profiles
 
-**Detects:** a scrollable that takes `children:` built from a data collection.
+**Detects:** a scrollable that takes `children:` built from a data collection,
+including `for (final (i, x) in items.indexed)` and other patterns.
 Bounded sources (literal lists, enum values, constants, `List.generate(5, …)`,
-counts that aren't `.length`) are skipped.
+`items.take(5)`, counts that aren't `.length`) are skipped, and so is a
+`List<Widget>` that the caller already built.
 **Why:** `ListView(children: …)` and `Column` in a `SingleChildScrollView`
 build, lay out and keep alive every item, including the thousands off screen.
 Builder constructors build only what's visible plus `cacheExtent`.
@@ -196,7 +198,8 @@ file with the measurement in the reason.
 **Medium** for `BackdropFilter`, **Low** for `ShaderMask` and `ClipPath` · all profiles
 
 **Detects:** those widgets in a list item. A `ClipPath` with
-`clipBehavior: Clip.hardEdge` or `Clip.none` is skipped.
+`clipBehavior: Clip.hardEdge` or `Clip.none` (or `.hardEdge`, `.none`) is
+skipped.
 **Why:** `BackdropFilter` reads back and blurs everything behind it: one
 offscreen pass per visible item, every frame while scrolling. `ShaderMask`
 needs a saveLayer for its subtree. `ClipPath` clips along an arbitrary path
@@ -232,7 +235,7 @@ in hooks, or a `ValueKey(item.id)` when you only need identity.
 
 **Detects:** in a widget `build()`, a watch whose result is used for exactly
 one field, and the same object isn't watched elsewhere in that build.
-`AsyncValue` members (`value`, `valueOrNull`, `isLoading`, `when` …), collection
+`AsyncValue` members (`value`, Riverpod 2's `valueOrNull`, `isLoading`, `when` …), collection
 members, `.notifier` and `.select` are skipped.
 **Why:** the widget rebuilds on every change of any field of the object.
 
@@ -307,8 +310,9 @@ derived provider (Riverpod), the view model (MVVM), the event handler before
 
 **Detects:** `jsonDecode(…)`/`json.decode(…)` whose result is cast or assigned
 to a `List` in a data-layer source, service or repository, when it isn't inside
-`Isolate.run(…)`/`compute(…)` (or a function passed to them), and isn't in a
-`fromJson` factory.
+the callback of `Isolate.run(…)`/`compute(…)` (inline, or a function passed to
+them), and isn't in a `fromJson` factory. A decode in `compute`'s *message*
+argument is reported: it runs before the isolate starts.
 **Why:** decoding is synchronous. A multi-megabyte list payload decoded on
 the UI isolate drops frames (docs.flutter.dev cookbook "Parse JSON in the
 background").

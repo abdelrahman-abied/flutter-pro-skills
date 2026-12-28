@@ -109,6 +109,21 @@ assert "suppress: line, in-call and file comments honoured" "$TMP/s.json" "sorte
 assert "suppress: reasons kept" "$TMP/s.json" "all(s['reason'] and s['reason'] != '(no reason given)' for s in d['suppressed'])"
 python3 -I "$CHECK" "$FIX/suppressed" | grep -q '^  suppressed: 4 (see --json)$' && pass "suppress: text summary line" || bad "suppress: text summary line"
 
+# --- sendAnnouncement(view, message, direction): the message is the second argument
+mkdir -p "$TMP/send/lib/features/auth/presentation/view"
+printf 'name: send\nenvironment:\n  sdk: ^3.9.0\ndependencies:\n  flutter:\n    sdk: flutter\n' > "$TMP/send/pubspec.yaml"
+cat > "$TMP/send/lib/features/auth/presentation/view/otp_view.dart" <<'EOF'
+import 'package:flutter/semantics.dart';
+import 'package:flutter/widgets.dart';
+
+void codeArrived(BuildContext context, String otp, String done) {
+  SemanticsService.sendAnnouncement(View.of(context), 'Your code is $otp', Directionality.of(context));
+  SemanticsService.sendAnnouncement(View.of(context), done, Directionality.of(context));
+}
+EOF
+python3 -I "$CHECK" "$TMP/send" --json > "$TMP/send.json"
+assert "A11Y-007 reads the message of sendAnnouncement, not the view" "$TMP/send.json" "[(f['id'], f['line']) for f in d['findings']] == [('A11Y-007', 5)]"
+
 # --- calibration regressions (references/rules.md, Calibration)
 python3 -I "$CHECK" "$FIX/calib_riverpod_marvel" --json > "$TMP/k1.json"
 assert "calib marvel: conditional ExcludeSemantics(excluding: expr) not flagged" "$TMP/k1.json" "not at('lib/src/widgets/search_bar.dart', 13, 'A11Y-009')"

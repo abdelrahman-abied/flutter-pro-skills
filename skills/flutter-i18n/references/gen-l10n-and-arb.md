@@ -79,6 +79,21 @@ and `GlobalWidgetsLocalizations.delegate`. The last one sets the text
 direction: without it, an Arabic app renders left-to-right (I18N-016). If you
 list delegates by hand, keep all three.
 
+**With `material_ui`** (the package that replaces `material.dart`), take
+`GlobalMaterialLocalizations` from it, not from `flutter_localizations`. They
+are two classes with one name, so importing both packages whole is an
+`ambiguous_import` error, and the old class doesn't translate the new widgets.
+gen-l10n does this for you when `material_ui` is in `dependencies` (measured on
+Flutter 3.50). In a list you write by hand:
+
+```dart
+import 'package:material_ui/material_ui.dart';
+// Only if you also need something else from it:
+import 'package:flutter_localizations/flutter_localizations.dart' hide GlobalMaterialLocalizations;
+
+localizationsDelegates: GlobalMaterialLocalizations.delegates, // Material + Cupertino + Widgets
+```
+
 Add the languages to the iOS project too (Xcode → Runner → Info →
 Localizations). Otherwise iOS doesn't treat the app as supporting those
 languages, so system-provided text and the per-app language setting stay

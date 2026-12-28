@@ -90,10 +90,31 @@ final class AuthInterceptor extends QueuedInterceptor {
 
   @override
   Future<void> onError(DioException err, ErrorInterceptorHandler handler) async {
-    final retried = err.requestOptions.extra['auth_retried'] == true;
+    final request = err.requestOptions;
+    final retried = request.extra['auth_retried'] == true;
     if (err.response?.statusCode != 401 || retried) return handler.next(err);
+
+    // A stored token that isn't the one this request sent: an earlier 401 already refreshed it.
+    var access = await _tokens.readAccess();
+    if (access == null || request.headers['Authorization'] == 'Bearer $access') {
+      access = await _refresh();
+    }
+    if (access == null) return handler.next(err);
+
+    request
+      ..extra['auth_retried'] = true
+      ..headers['Authorization'] = 'Bearer $access';
+    try {
+      handler.resolve(await _refreshClient.fetch<Object?>(request));
+    } on DioException catch (e) {
+      handler.next(e);                   // the retry's own error; the session is fine
+    }
+  }
+
+  /// The new access token, or null if there isn't one.
+  Future<String?> _refresh() async {
     final refresh = await _tokens.readRefresh();
-    if (refresh == null) return handler.next(err);
+    if (refresh == null) return null;
     try {
       final res = await _refreshClient.post<Map<String, dynamic>>(
         '/auth/refresh',
@@ -101,13 +122,16 @@ final class AuthInterceptor extends QueuedInterceptor {
       );
       final (access, next) = _parseTokens(res.data);
       await _tokens.save(access: access, refresh: next);
-      final retry = err.requestOptions
-        ..extra['auth_retried'] = true
-        ..headers['Authorization'] = 'Bearer $access';
-      handler.resolve(await _refreshClient.fetch<Object?>(retry));
-    } on DioException {
-      await onSignedOut();               // refresh failed: the session is over
-      handler.next(err);
+      return access;
+    } on DioException catch (e) {
+      // Only the server's refusal ends the session (400 is OAuth's invalid_grant).
+      if (e.response?.statusCode case 400 || 401 || 403) {
+        await _tokens.clear();
+        await onSignedOut();
+      }
+      return null;
+    } on FormatException {
+      return null;                       // a broken response isn't a refusal
     }
   }
 
@@ -119,16 +143,26 @@ final class AuthInterceptor extends QueuedInterceptor {
 ```
 
 Why each detail matters:
-- **`QueuedInterceptor`** runs the handlers one at a time. Five parallel
-  requests that all get 401 cause *one* refresh. Then the rest read the new
-  token. With a plain `Interceptor`, rotating refresh tokens log the user out
-  (the second refresh uses a token the first one already revoked).
+- **`QueuedInterceptor` plus the token comparison** make the refresh
+  single-flight. The queue only runs the handlers one at a time: without the
+  comparison, five parallel 401s still cause five refreshes, one after the
+  other. With it, the first one refreshes and the rest replay with the new
+  token. With a plain `Interceptor` they race, and rotating refresh tokens log
+  the user out (the second refresh uses a token the first one already revoked).
 - **A second client for the refresh call.** If the refresh call itself goes
   through `AuthInterceptor`, a 401 on refresh recurses.
 - **One retry** (`auth_retried`). A server that keeps answering 401 must not
   loop.
-- **Sign-out on refresh failure**, through a callback the session owner
-  provides. The interceptor doesn't know about UI.
+- **The retry has its own `try`.** A 500 or a timeout on the replayed request
+  is that request's error. It must not end a session that was just refreshed.
+- **Sign-out only when the server refuses the refresh token** (400, 401, 403).
+  A timeout, a lost connection or a 5xx says nothing about the token: the
+  request fails, the session stays, and the next 401 tries again. Otherwise
+  every backend outage logs everyone out.
+- **Clear the refused tokens, then call `onSignedOut`**, the callback the
+  session owner provides (the interceptor doesn't know about UI). The other
+  queued 401s then find no refresh token and stop, so the user is signed out
+  once, not once per request.
 - The pattern-matched `_parseTokens` validates the response shape at the
   boundary instead of `as String` casts that throw `TypeError` deep inside.
 

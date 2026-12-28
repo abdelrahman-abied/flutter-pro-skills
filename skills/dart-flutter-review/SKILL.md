@@ -100,7 +100,9 @@ security sections), `--no-audit`, `--no-nav`, `--no-forms`, `--no-i18n`,
 `--no-platform`, `--no-adaptive`, `--no-firebase`, or one
 `--skip extra,arch,tests,errors,security,audit,nav,forms,i18n,perf,persist,net,ds,a11y,release,platform,adaptive,firebase`. `--findings-only` prints only the checker findings at low or above, plus
 analyzer errors and warnings. Use it to check your own change once after
-writing; it isn't meant for a review report. The script never
+writing; it isn't meant for a review report. If its output starts with
+`NOT CHECKED`, a checker or the analyzer crashed or couldn't run: the result
+isn't clean, so fix the cause and rerun, or read that area yourself. The script never
 modifies the project. Exit code 0 means the report was produced, even with
 findings. Exit code 2 means there's no `pubspec.yaml` or `dart` isn't on PATH.
 Only `--ci` exits 1.

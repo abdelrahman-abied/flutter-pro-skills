@@ -305,6 +305,8 @@ expect "$F: A5 co-located provider I/O: only a low exception-type ARCH-005, no A
   "$(q $F fsev:ARCH-005:characters_screen.dart):$(q $F fcount:ARCH-101:characters_screen.dart)" "low:0"
 expect "$F: A9 jsonDecode only on a response body" "$(q $F fcount:ARCH-101:json_screen.dart):$(q $F has:ARCH-101:json_screen.dart:12)" "1:yes"
 expect "$F: FN call shapes widget.httpClient!.post( and Socket.connect(" "$(q $F fcount:ARCH-101:http_widget.dart)" 2
+expect "$F: audio.download( and radio.get( are not Dio calls; dio.get( and apiDio.delete( are" \
+  "$(q $F fcount:ARCH-101:player_widget.dart):$(q $F has:ARCH-101:player_widget.dart:14)$(q $F has:ARCH-101:player_widget.dart:15)" "2:yesyes"
 expect "$F: A10 *_controller.dart with only widgets is a widget" "$(q $F role:animation_controller.dart)" widget
 expect "$F: A4 CancelToken / provider-injected service: no ARCH-007" "$(q $F fcount:ARCH-007:home_notifier.dart)" 0
 expect "$F: TP kept, notifier constructing a service is ARCH-007" "$(q $F fcount:ARCH-007:direct_notifier.dart)" 1

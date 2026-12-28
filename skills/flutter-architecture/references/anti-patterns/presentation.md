@@ -172,7 +172,8 @@ class WeatherCubit extends Cubit<WeatherState> {
 
 **Problem.** A widget or `State` class calls `http.get(…)`, `Dio(`,
 `dio.get(…)`, `SharedPreferences.getInstance(`, `FirebaseFirestore.instance`,
-`openDatabase(` or `jsonDecode(`.
+`openDatabase(` or `jsonDecode(`. The receiver must be a dio by name (`_dio`,
+`apiDio`), so `audio.download()` isn't a hit.
 **Why.** I/O in widgets is the textbook smart-UI failure: untestable, repeated
 on rebuild or re-mount, errors handled ad hoc or not at all, and no single
 source of truth.

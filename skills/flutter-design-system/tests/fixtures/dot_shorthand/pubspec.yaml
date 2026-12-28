@@ -1,0 +1,6 @@
+name: dot_shorthand
+environment:
+  sdk: ^3.10.0
+dependencies:
+  flutter:
+    sdk: flutter

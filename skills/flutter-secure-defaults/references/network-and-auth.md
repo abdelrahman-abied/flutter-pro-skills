@@ -96,9 +96,10 @@ implementation. The rules it encodes:
 | Rule | Why |
 |---|---|
 | Single-flight (`QueuedInterceptor`, or a shared `Completer`) | parallel 401s otherwise race to refresh; with rotating refresh tokens the losers revoke the winner and the user is logged out |
+| Compare the token the request sent with the stored one, and refresh only if they match | a queue runs the 401s in turn but doesn't merge them: without this, five parallel 401s refresh five times |
 | The refresh call uses a client *without* the auth interceptor | a 401 on refresh otherwise recurses forever |
-| Retry the original request once | a server that always says 401 must not loop |
-| Refresh failure means sign-out, through a callback | the interceptor can't navigate; the session owner resets state and the router redirects |
+| Retry the original request once, in its own `try` | a server that always says 401 must not loop, and a 500 on the retry must not end the session |
+| Sign out only when the server refuses the refresh token (400, 401, 403), through a callback | a timeout or a 5xx is an outage, not the end of the session; the interceptor can't navigate, so the session owner resets state and the router redirects |
 | Never refresh on 403 | 403 is "you may not", not "your token expired" |
 
 **Logout** clears credentials first, then user data, cookies and SDK
@@ -196,8 +197,9 @@ Note `r.uri.path`, not `r.uri`. The query string may carry tokens.
   interceptor and debug-only logging?
 - Does any code path accept all certificates, or reach an `http://` host?
 - Do tokens appear in any URL, log, state object or error message?
-- Is refresh single-flight and loop-free, and does a failed refresh sign the
-  user out?
+- Is refresh single-flight (one refresh for five parallel 401s) and loop-free?
+- Does a refused refresh token sign the user out, and does an outage (timeout,
+  5xx on the refresh or on the retry) keep the session?
 - Are responses parsed into validated DTOs, with bounded sizes?
 - For a deep audit (pinning, ATS, network security config), was
   `flutter-security-audit` run? If not, say so.

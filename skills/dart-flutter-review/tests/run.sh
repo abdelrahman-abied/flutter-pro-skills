@@ -448,6 +448,36 @@ head -1 "$TMP/s_fo.txt" | grep -q '^== FINDINGS (' && grep -q '^  \[ERR-001\] sw
 printf '== DESIGN SYSTEM\n  [DS-001] raw-color-in-widget (info) x1 — d.\n      lib/a.dart:1  x\n== FORMS\n  no form findings\n' > "$TMP/fo_in.txt"
 python3 -I "$SKILL/scripts/heuristics.py" compact "$TMP/fo_in.txt" | grep -q '^== FINDINGS: none at low or above' \
   && pass "--findings-only: info-only and empty sections read as nothing to fix" || bad "compact: info-only not treated as clean"
+# a checker that crashed, or an analyzer with no verdict, must never read as "none"
+mkdir -p "$TMP/suite_min/flutter-performance/scripts"
+printf 'print("== PERFORMANCE")\nfor i in range(30): print("  line")\nraise NameError("name in_spans is not defined")\n' \
+  > "$TMP/suite_min/flutter-performance/scripts/check_performance.py"
+PATH="$TMP/bin:$PATH" bash "$TMP/suite_min/dart-flutter-review/scripts/review.sh" "$TMP/ciapp" --findings-only > "$TMP/s_fo_crash.txt" 2>&1; rc=$?
+[ "$rc" = 0 ] && head -1 "$TMP/s_fo_crash.txt" | grep -q '^== NOT CHECKED (2)' \
+  && grep -q '^  PERFORMANCE: check_performance.py exited 1 - NameError: name in_spans is not defined$' "$TMP/s_fo_crash.txt" \
+  && grep -q '^  TEST GAPS: test_gaps.py exited 1 - boom$' "$TMP/s_fo_crash.txt" \
+  && grep -q '^== FINDINGS: none at low or above in the checkers that ran$' "$TMP/s_fo_crash.txt" \
+  && ! grep -q 'analyzer clean\|in any checker' "$TMP/s_fo_crash.txt" \
+  && pass "--findings-only: a crashed checker is listed with its exception, never reported as clean" \
+  || bad "--findings-only with a crash: rc=$rc $(head -6 "$TMP/s_fo_crash.txt" | tr '\n' '|')"
+grep -q '^  (skill not installed, so not checked: .*NAVIGATION, FORMS, I18N' "$TMP/s_fo_crash.txt" \
+  && pass "--findings-only: missing skills named in one line" || bad "--findings-only: missing skills not named: $(tail -2 "$TMP/s_fo_crash.txt" | tr '\n' '|')"
+compact_case() {  # <name> <expected line regex> <section text>
+  printf "$3" > "$TMP/fo_case.txt"
+  python3 -I "$SKILL/scripts/heuristics.py" compact "$TMP/fo_case.txt" > "$TMP/fo_case.out"
+  grep -Eq "$2" "$TMP/fo_case.out" && ! grep -q 'analyzer clean' "$TMP/fo_case.out" \
+    && pass "--findings-only: $1" || bad "--findings-only: $1: $(tr '\n' '|' < "$TMP/fo_case.out")"
+}
+compact_case "an analyzer crash is not clean" '^  ANALYZER: analyzer crashed' \
+  "== ANALYZER (project's own analysis_options)\n  analyzer crashed (Bad state); results unavailable, not counted in CI.\n"
+compact_case "missing codegen is not clean" '^  ANALYZER: codegen: 2 generated file' \
+  "== ANALYZER (project's own analysis_options)\n  codegen: 2 generated file(s) missing (e.g. lib/a.g.dart). Run build_runner first\n  no other issues in scope\n"
+compact_case "an analyzer skipped for its SDK is not clean" '^  ANALYZER: skipped, Dart 3.5' "== ANALYZER (skipped: Dart 3.5 is older than ^3.10)\n"
+compact_case "an analyzer section with no verdict is not clean" '^  ANALYZER: no result' "== ANALYZER (project's own analysis_options)\nTraceback (most recent call last):\n"
+compact_case "an empty scope says nothing was checked" '^== FINDINGS: nothing was checked' "== CONTEXT\nproject: x\n\nNo Dart files in scope.\n"
+printf "== ANALYZER (project's own analysis_options)\n  3 info\n    INFO x\n== FORMS\n  no form findings\n" > "$TMP/fo_ok.txt"
+python3 -I "$SKILL/scripts/heuristics.py" compact "$TMP/fo_ok.txt" | grep -q '^== FINDINGS: none at low or above in any checker (analyzer clean)$' \
+  && pass "--findings-only: still says clean when every section ran" || bad "--findings-only: a clean run no longer reads as clean"
 
 # ---- 4c. environment fixes on fixtures/env (stub dart 3.5.0) ----------------
 erun() { d="$1"; shift; PATH="$TMP/bin:$PATH" bash "$TMP/suite_min/dart-flutter-review/scripts/review.sh" "$d" "$@"; }

@@ -1835,7 +1835,9 @@ def rules_imports(ctx):
 _PROVIDER_REPO_RE = re.compile(r'Repo(?:sitory)?Provider$')
 _IO_CALL_RE = re.compile(
     r'\bhttp\.(?:get|post|put|patch|delete|head|read|send)\s*\(|\bDio\s*\(|'
-    r'\b_?\w*[dD]io\s*!?\s*\.\s*(?:get|post|put|patch|delete|request|fetch|download|getUri|postUri)\s*[<(]|'
+    # dio, _dio, api_dio, authDio, but not a word that ends in "dio" (audio, radio, studio)
+    r'\b(?:_?[dD]io|\w+_dio|\w*[a-z0-9]Dio)\s*!?\s*\.\s*'
+    r'(?:get|post|put|patch|delete|request|fetch|download|getUri|postUri)\s*[<(]|'
     r'\b(?:widget\s*\.\s*)?_?\w*(?:[hH]ttp[cC]lient|[cC]lient|[hH]ttp)\s*!?\s*\.\s*(?:get|post|put|patch|delete|head|send)\s*[<(]|'
     r'\bSharedPreferences\.getInstance\s*\(|\bFirebase(?:Firestore|Auth|Storage|Database|Functions)\.instance\b|'
     r'\bSupabase\.instance\b|\b\w*[cC]lient\s*!?\s*\.\s*functions\s*\.\s*invoke\s*\(|\bopenDatabase\s*\(|'

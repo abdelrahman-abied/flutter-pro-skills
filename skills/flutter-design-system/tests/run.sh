@@ -37,6 +37,28 @@ PY
   then pass "$name"; else bad "$name"; fi
 }
 
+# expect_marked <name> <fixture-dir> <json-file>: the findings are exactly the lines marked `// expect: <ID>`
+expect_marked() {
+  if python3 -I - "$2" "$3" <<'PY'
+import json, os, re, sys
+root, d = sys.argv[1], json.load(open(sys.argv[2], encoding='utf-8'))
+want = set()
+for base, _dirs, names in os.walk(os.path.join(root, 'lib')):
+    for n in names:
+        p = os.path.join(base, n)
+        for i, line in enumerate(open(p, encoding='utf-8'), 1):
+            m = re.search(r'// expect: ([A-Z]+-\d+)', line)
+            if m:
+                want.add((m.group(1), os.path.relpath(p, root).replace(os.sep, '/'), i))
+got = {(f['id'], f['file'], f['line']) for f in d['findings']}
+for label, items in (('missed', want - got), ('false alarm', got - want)):
+    for x in sorted(items):
+        sys.stderr.write('    %s: %s %s:%d\n' % ((label,) + x))
+sys.exit(0 if want and want == got else 1)
+PY
+  then pass "$1"; else bad "$1"; fi
+}
+
 checksum() { (cd "$1" && find . -type f | LC_ALL=C sort | while read -r f; do cksum "$f"; done); }
 run() { python3 -I "$CHECK" "$@"; }
 
@@ -279,6 +301,10 @@ run "$TMP/tagged" --json > "$TMP/k10t.json"
 assert "a /// Design: line declares a component, so the raw Card becomes DS-013" "$TMP/k10t.json" "[(f['file'], f['line']) for f in of('DS-013')] == [('lib/src/view/game/game_list_screen.dart', 11), ('lib/src/view/game/resign_dialog.dart', 6)]"
 run "$FIX/calib_immich_settings_prefix" --json > "$TMP/k11.json"
 assert "calib immich: a domain word on three kinds (SettingsCard, SettingsSwitchListTile...) is not a system prefix" "$TMP/k11.json" "d['findings'] == [] and d['stats']['components'] == 3"
+
+# --- dot shorthands: `brightness: .dark` is a dark theme
+run "$FIX/dot_shorthand" --json > "$TMP/dot.json"
+expect_marked "dot_shorthand: DS-005 at the dark theme that lacks the extension" "$FIX/dot_shorthand" "$TMP/dot.json"
 
 [ $fail = 0 ] && echo "ALL flutter-design-system TESTS PASSED" || echo "flutter-design-system: SOME TESTS FAILED"
 exit $fail

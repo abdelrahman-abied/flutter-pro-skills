@@ -100,7 +100,8 @@ FIX_BY_PROFILE = {
     },
     'PERF-008': {
         'mvn': 'MVN: ref.watch(xProvider.select((s) => s.field)) (works on the sealed state too: select a derived value)',
-        'riverpod': 'Riverpod: ref.watch(xProvider.select((s) => s.field)); for AsyncValue select on (s) => s.valueOrNull?.field',
+        'riverpod': 'Riverpod: ref.watch(xProvider.select((s) => s.field)); for AsyncValue select on (s) => s.value?.field '
+                    '(Riverpod 2: valueOrNull)',
         'provider': 'Provider: context.select((Model m) => m.field)',
         'bloc': 'Bloc: context.select((XBloc b) => b.state.field), or BlocSelector<XBloc, XState, T>',
         'mvvm': 'MVVM: listen to a narrower ValueListenable, or context.select when the view model is provided',
@@ -661,19 +662,39 @@ class Checker(object):
         if v.startswith('['):
             inner = m[vs:e]
             self._mixed = self.list_elements(df, vs, e) > 1
-            for pat in (r'\.\.\.\s*\??\s*([A-Za-z_$][\w$]*(?:\s*[?!]?\s*\.\s*[A-Za-z_$][\w$]*)*)\s*[?!]?\s*\.\s*'
-                        r'(?:map|mapIndexed|expand)\s*[(<]',
-                        r'\bfor\s*\(\s*(?:final|var|const)?\s*[\w<>?,\s]*?\s+\w+\s+in\s+([^)]+)\)',
-                        r'\bfor\s*\([^;()]*;\s*\w+\s*<=?\s*([^;]+?)\s*;'):
-                fm = re.search(pat, inner)
-                if fm:
-                    return ' '.join(code[vs + fm.start(1):vs + fm.end(1)].split())
+            sm = re.search(r'\.\.\.\s*\??\s*([A-Za-z_$][\w$]*(?:\s*[?!]?\s*\.\s*[A-Za-z_$][\w$]*)*)\s*[?!]?\s*\.\s*'
+                           r'(?:map|mapIndexed|expand)\s*[(<]', inner)
+            span = (vs + sm.start(1), vs + sm.end(1)) if sm else self.for_in_source(df, vs, e)
+            if not span:
+                cm = re.search(r'\bfor\s*\([^;()]*;\s*\w+\s*<=?\s*([^;]+?)\s*;', inner)
+                span = (vs + cm.start(1), vs + cm.end(1)) if cm else None
+            if span:
+                return ' '.join(code[span[0]:span[1]].split())
             gm = re.search(r'\.\.\.\s*List\s*(?:<[^>]*>)?\s*\.\s*generate\s*\(', inner)
             if gm:
                 po = vs + gm.end() - 1
                 args, _ = split_args(df, po)
                 if args:
                     return 'List.generate(' + code[args[0][1]:args[0][2]].strip()
+        return None
+
+    @staticmethod
+    def for_in_source(df, s, e):
+        """Span of `items` in the first `for (<pattern> in items)` of masked[s:e]. The pattern may be a record or an
+        object pattern, and the source may be a call: `for (final (i, x) in items.indexed)`, `in items.take(5)`."""
+        m = df.masked
+        for fm in re.finditer(r'\bfor\s*\(', m[s:e]):
+            po = s + fm.end() - 1
+            pc = df.parens.get(po)
+            if pc is None:
+                continue
+            i = po + 1
+            while i < pc:
+                if m[i] in '([{':
+                    i = df.parens.get(i, i) if m[i] == '(' else df.braces.get(i, i) if m[i] == '{' else i
+                elif re.match(r'\sin\s', m[i:i + 4]):
+                    return i + 4, pc
+                i += 1
         return None
 
     @staticmethod
@@ -708,6 +729,7 @@ class Checker(object):
             if not lm:
                 return 'a count, not a collection'
             x = lm.group(1)
+        x = re.sub(r'^const\s+(?:<[^>]*>\s*)?(?=[\[{])', '', x)
         if re.search(r'^\s*\[|\{', x) and not re.search(r'\w\s*[\[{]', x):
             return 'a literal list'
         if re.search(r'\.values\b(?!\s*\.\s*where)', x) and re.match(r'^_?[A-Z]', x):
@@ -725,6 +747,8 @@ class Checker(object):
                 return 'a constant list'
             if re.match(r'^_?[A-Z][A-Z0-9_]+$|^k[A-Z]', name):
                 return 'a constant'
+            if re.search(r'\b(?:List|Iterable)\s*<\s*\w*Widget\s*>\s*\??\s+_?%s\b' % re.escape(name), df.masked):
+                return 'widgets the caller already built'
         return None
 
     def check_eager_lists(self, df):
@@ -756,10 +780,10 @@ class Checker(object):
             why = self.bounded(df, coll)
             if why:
                 continue
-            horizontal = bool(re.search(r'\bscrollDirection\s*:\s*Axis\s*\.\s*horizontal', m[po:pc])) or b == 'Row'
+            horizontal = bool(re.search(r'\bscrollDirection\s*:\s*(?:Axis)?\s*\.\s*horizontal', m[po:pc])) or b == 'Row'
             for a in df.calls.ancestors(st):
                 if base(a[0]) == 'SingleChildScrollView' and \
-                        re.search(r'\bscrollDirection\s*:\s*Axis\s*\.\s*horizontal', m[a[2]:a[3]]):
+                        re.search(r'\bscrollDirection\s*:\s*(?:Axis)?\s*\.\s*horizontal', m[a[2]:a[3]]):
                     horizontal = True
                     break
                 if base(a[0]) not in PASS_THROUGH:
@@ -794,7 +818,7 @@ class Checker(object):
             if not outer:
                 continue
             lazy = '.' in name and name.split('.')[1] in ('builder', 'separated', 'custom') or 'itemBuilder' in args
-            horizontal = bool(re.search(r'\bscrollDirection\s*:\s*Axis\s*\.\s*horizontal', m[po:pc]))
+            horizontal = bool(re.search(r'\bscrollDirection\s*:\s*(?:Axis)?\s*\.\s*horizontal', m[po:pc]))
             sev = 'medium' if lazy and not horizontal else 'low'
             note = 'inside %s%s' % (outer, '; a builder list that is no longer lazy' if lazy else
                                     '; children are already eager, the cost is the extra layout')
@@ -832,7 +856,7 @@ class Checker(object):
             elif b in SAVELAYER and name == b:
                 origin = self.item_origin(df, st)
                 if origin:
-                    if b == 'ClipPath' and re.search(r'\bclipBehavior\s*:\s*Clip\s*\.\s*(?:hardEdge|none)\b',
+                    if b == 'ClipPath' and re.search(r'\bclipBehavior\s*:\s*(?:Clip)?\s*\.\s*(?:hardEdge|none)\b',
                                                      m[po:pc]):
                         continue
                     self.add(df, 'PERF-006', st, self.ev(df, st, po + 1), severity=SAVELAYER[b],
@@ -1066,6 +1090,12 @@ class Checker(object):
         m = df.masked
         isolate_names = set(re.findall(r'\b(?:compute|Isolate\s*\.\s*run|isolate\w*\s*\.\s*\w+)\s*(?:<[^()]*>)?\s*\(\s*'
                                        r'(_?[A-Za-z$][\w$]*)\s*[,)]', m))
+        # the callback argument of compute(...) / Isolate.run(...): only that part runs in the other isolate
+        isolate_spans = []
+        for im in re.finditer(r'(?<![\w$.])(?:compute|Isolate\s*\.\s*run)\s*(?:<[^;{}]*?>)?\s*\(', m):
+            args, _ = split_args(df, im.end() - 1)
+            if args:
+                isolate_spans.append(args[0][1:])
         for jm in re.finditer(r'(?<![\w$.])(?:jsonDecode|json\s*\.\s*decode)\s*\(', m):
             po = jm.end() - 1
             pc = df.parens.get(po)
@@ -1081,9 +1111,7 @@ class Checker(object):
             f = df.enclosing_func(jm.start())
             if f and f[0] in isolate_names:
                 continue
-            if any(re.match(r'^(?:compute|Isolate\.run)$', a[0]) for a in df.calls.ancestors(jm.start())) or \
-                    re.search(r'\b(?:compute|Isolate\s*\.\s*run)\s*(?:<[^()]*>)?\s*\(\s*\(\s*\)\s*(?:async\s*)?'
-                              r'(?:=>|\{)[^;]*$', m[max(0, jm.start() - 200):jm.start()]):
+            if any(s <= jm.start() < e for s, e in isolate_spans):
                 continue
             if f and re.search(r'\bfactory\b|\bfromJson\b', m[max(0, f[1] - 40):f[1] + 40]):
                 continue                                # a model factory: the caller decides the isolate

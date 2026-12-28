@@ -37,6 +37,28 @@ PY
   then pass "$name"; else bad "$name"; fi
 }
 
+# expect_marked <name> <fixture-dir> <json-file>: the findings are exactly the lines marked `// expect: <ID>`
+expect_marked() {
+  if python3 -I - "$2" "$3" <<'PY'
+import json, os, re, sys
+root, d = sys.argv[1], json.load(open(sys.argv[2], encoding='utf-8'))
+want = set()
+for base, _dirs, names in os.walk(os.path.join(root, 'lib')):
+    for n in names:
+        p = os.path.join(base, n)
+        for i, line in enumerate(open(p, encoding='utf-8'), 1):
+            m = re.search(r'// expect: ([A-Z]+-\d+)', line)
+            if m:
+                want.add((m.group(1), os.path.relpath(p, root).replace(os.sep, '/'), i))
+got = {(f['id'], f['file'], f['line']) for f in d['findings']}
+for label, items in (('missed', want - got), ('false alarm', got - want)):
+    for x in sorted(items):
+        sys.stderr.write('    %s: %s %s:%d\n' % ((label,) + x))
+sys.exit(0 if want and want == got else 1)
+PY
+  then pass "$1"; else bad "$1"; fi
+}
+
 checksum() { (cd "$1" && find . -type f | LC_ALL=C sort | while read -r f; do cksum "$f"; done); }
 
 # --- syntax: stays Python 3.8 compatible
@@ -181,6 +203,10 @@ assert "suppress: same-line, line-above, file and YAML # comments honoured" "$TM
 assert "suppress: reasons kept" "$TMP/s.json" "all(s['reason'] and s['reason'] != '(no reason given)' for s in d['suppressed'])"
 python3 -I "$CHECK" "$FIX/suppressed" | grep -q '^  suppressed: 5 (see --json)$' && pass "suppress: text summary line" || bad "suppress: text summary line"
 
+# --- debug guards, certificate callbacks, HTTP PUT and header names: every line marked in the fixture, no other
+python3 -I "$CHECK" "$FIX/guards_and_names" --json > "$TMP/g.json"
+expect_marked "guards_and_names: exactly the marked lines (SEC-001, 002, 005, 006)" "$FIX/guards_and_names" "$TMP/g.json"
+
 # --- fallback without the flutter-architecture sibling
 mkdir -p "$TMP/lonely/scripts"
 cp "$CHECK" "$TMP/lonely/scripts/check_secure_defaults.py"
@@ -209,6 +235,42 @@ mkdir -p "$TMP/nolib"; printf 'name: nolib\n' > "$TMP/nolib/pubspec.yaml"
 python3 -I "$CHECK" "$TMP/nolib" --json > "$TMP/n.json"; rc=$?
 [ $rc = 0 ] && pass "no lib/: exit 0" || bad "no lib/: exit 0 (got $rc)"
 assert "no lib/: empty report" "$TMP/n.json" "d['findings'] == [] and d['stats']['files'] == 0"
+
+# --- the reference AuthInterceptor, extracted from the markdown and run against dio (needs dart and a cached or
+#     downloadable dio; skipped otherwise)
+if ! command -v dart >/dev/null 2>&1; then
+  echo "SKIP auth interceptor (no dart on PATH)"
+else
+  A="$TMP/auth"; mkdir -p "$A/bin"
+  printf 'name: auth_probe\nenvironment:\n  sdk: ^3.0.0\ndependencies:\n  dio: ^5.0.0\n' > "$A/pubspec.yaml"
+  cp "$HERE/snippets/auth_interceptor_probe.dart" "$A/bin/main.dart"
+  cat > "$A/bin/token_storage.dart" <<'EOF'
+class TokenStorage {
+  String? access = 'expired', refresh = 'refresh0';
+  Future<String?> readAccess() async => access;
+  Future<String?> readRefresh() async => refresh;
+  Future<void> save({required String access, required String refresh}) async {
+    this.access = access;
+    this.refresh = refresh;
+  }
+
+  Future<void> clear() async => access = refresh = null;
+}
+EOF
+  python3 -I - "$SKILL/references/secure-defaults-by-layer.md" > "$A/bin/auth_interceptor.dart" <<'PY'
+import re, sys
+section = open(sys.argv[1], encoding='utf-8').read().split('### 1.2 ', 1)[1]
+print("import 'token_storage.dart';")
+print(re.search(r'```dart\n(.*?)```', section, re.S).group(1))
+PY
+  if (cd "$A" && { dart pub get --offline || dart pub get; }) > "$TMP/pub.log" 2>&1; then
+    (cd "$A" && dart run bin/main.dart) > "$TMP/auth.txt" 2>&1; rc=$?
+    cat "$TMP/auth.txt"
+    { [ $rc = 0 ] && grep -q '^PASS' "$TMP/auth.txt"; } || bad "auth interceptor: the reference code (exit $rc)"
+  else
+    echo "SKIP auth interceptor (dio is not in the pub cache and could not be downloaded)"
+  fi
+fi
 
 [ $fail = 0 ] && echo "ALL flutter-secure-defaults TESTS PASSED" || echo "flutter-secure-defaults: SOME TESTS FAILED"
 exit $fail

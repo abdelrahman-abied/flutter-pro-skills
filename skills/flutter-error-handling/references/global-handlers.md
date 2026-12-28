@@ -88,9 +88,15 @@ Future<void> main() async {
     return true;
   };
 
-  // Optional: errors from the main isolate's other entry points.
+  // Optional: errors from the main isolate's other entry points. The port gets two strings,
+  // the error and its stack trace (or null), not the objects.
   Isolate.current.addErrorListener(RawReceivePort((List<dynamic> pair) async {
-    await FirebaseCrashlytics.instance.recordError(pair.first, pair.last as StackTrace?, fatal: true);
+    final [error, stack] = pair;
+    await FirebaseCrashlytics.instance.recordError(
+      error,
+      stack is String ? StackTrace.fromString(stack) : null,
+      fatal: true,
+    );
   }).sendPort);
 
   // Debug builds shouldn't pollute the dashboard.

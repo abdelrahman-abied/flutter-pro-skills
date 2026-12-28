@@ -247,6 +247,9 @@ class SourceFile(object):
         if dart:
             self.parens = match_pairs(self.masked, '(', ')')
             self.braces = match_pairs(self.masked, '{', '}')
+            self.pairs = match_pairs(self.masked, '[', ']')
+            self.pairs.update(self.parens)
+            self.pairs.update(self.braces)
             self.brace_opens = sorted(k for k, v in self.braces.items() if self.masked[k] == '{')
             self.string_starts = [s[0] for s in self.strings]
 
@@ -531,28 +534,159 @@ def mask_text(text, extra=()):
 
 # --------------------------------------------------------------------------- helpers
 
-DEBUG_GUARD = re.compile(r'\bkDebugMode\b|!\s*kReleaseMode\b|\bkProfileMode\b|\bassert\s*\(|\bisDebug\w*|\bdebugMode\b|'
-                         r'\bisDev\w*|\bdevMode\b|\benableLog\w*|\blogEnabled\b|\bshowLogs\b|\bFlavor\.dev\b|'
-                         r'\bflavor\s*==|!\s*\w*[iI]sProd\w*|!\s*\w*[iI]sRelease\w*|\bkIsDebug\w*|\bisInDebugMode\b|'
-                         r'\b\w*[dD]ebug(?:Enabled|Logging|Logs)\b|\bif\s*\(\s*!?\s*\w*(?:[eE]nv|[cC]onfig)\w*\s*\.\s*\w*(?:[dD]ebug|[dD]ev|[lL]og)\w*')
+# Flags that are true only outside release builds, and flags that are true only in them.
+DEBUG_FLAG = re.compile(r'\bkDebugMode\b|\bkProfileMode\b|\bisDebug\w*|\bdebugMode\b|\bisDev(?!ice)\w*|\bdevMode\b|'
+                        r'\benableLog\w*|\blogEnabled\b|\bshowLogs\b|\bkIsDebug\w*|\bisInDebugMode\b|'
+                        r'\b\w*[dD]ebug(?:Enabled|Logging|Logs)\b')
+CONFIG_FLAG = re.compile(r'\b\w*(?:[eE]nv|[cC]onfig)\w*\s*[?!]?\s*\.\s*(\w*(?:[dD]ebug|[dD]ev|[lL]og)\w*)')
+RELEASE_FLAG = re.compile(r'\bkReleaseMode\b|\b\w*[iI]sProd\w*|\b\w*[iI]sRelease\w*')
+FLAVOR_NAME = re.compile(r'\b\w*(?:[fF]lavor|FLAVOR|[eE]nv|ENV|[eE]nvironment|ENVIRONMENT)\b')
+DEV_VALUE = re.compile(r'\b(?:dev|develop|development|debug|local|staging|stage|qa|uat|test)\b', re.I)
+PROD_VALUE = re.compile(r'\b(?:prod|production|release|live|store)\b', re.I)
+
+
+def split_op(text, op):
+    """Split a condition at a top-level `||` or `&&`."""
+    parts, depth, last, i = [], 0, 0, 0
+    while i < len(text):
+        if text[i] in '([{':
+            depth += 1
+        elif text[i] in ')]}':
+            depth -= 1
+        elif depth == 0 and text.startswith(op, i):
+            parts.append(text[last:i])
+            i += 2
+            last = i
+            continue
+        i += 1
+    return parts + [text[last:]]
+
+
+def implies_debug(cond, value=True):
+    """True if `cond` evaluating to `value` means this isn't a release build.
+
+    `!kDebugMode` holds only in release, so it is a guard for its else branch, not for its own."""
+    c = cond.strip()
+    while c.startswith('(') and c.endswith(')') and match_pairs(c, '(', ')').get(0) == len(c) - 1:
+        c = c[1:-1].strip()
+    for op, one_is_enough in (('||', not value), ('&&', value)):
+        parts = split_op(c, op)
+        if len(parts) > 1:
+            hits = [implies_debug(p, value) for p in parts]
+            return any(hits) if one_is_enough else all(hits)
+    if c.startswith('!') and not c.startswith('!='):
+        return implies_debug(c[1:], not value)
+    eq = re.match(r'^(.*?)([=!])=(.*)$', c, re.S)
+    if eq:
+        left, right = eq.group(1), eq.group(3)
+        same = value == (eq.group(2) == '=')
+        for lit, other in ((right.strip(), left), (left.strip(), right)):
+            if lit in ('true', 'false'):
+                return implies_debug(other, same == (lit == 'true'))
+        if not FLAVOR_NAME.search(c):
+            return False
+        return same != bool(PROD_VALUE.search(left) or PROD_VALUE.search(right))
+    if RELEASE_FLAG.search(c):
+        return not value
+    if DEBUG_FLAG.search(c):
+        return value
+    cm = CONFIG_FLAG.search(c)
+    if cm:
+        return value != bool(re.search(r'disable|hide|mute|silent', cm.group(1), re.I))
+    return False
+
+
+GENERIC_ARGS = re.compile(r'<[\w\s,.?<>\[\]]*>(?=\s*[({.\[])')
+GUARD_TOKEN = re.compile(r'\b(if|else|case|default)\b')
+TERNARY_CONDITION = re.compile(r'=>|(?<![=!<>])=(?![=>])|\breturn\b|\byield\b|\bawait\b|^\s*\w+\s*:(?!:)')
+NULLABLE_TYPE = re.compile(r'(?:\b[A-Z_]\w*|\b(?:int|double|num|bool|dynamic|void)|[>)\]])$')
+
+
+def governing_conditions(sf, o, pos):
+    """The conditions that decide whether the code at pos runs, read from the text between the bracket that
+    encloses it (at o, or -1) and pos: [(text, value, kind)]. A guard ends with its own statement or, in an
+    argument list or a collection, with its own element."""
+    m, code = sf.masked, sf.code
+    before = m[max(0, o - 120):o].rstrip() if o > 0 else ''
+    switch = re.search(r'\bswitch\s*\(([^;{}]*)\)$', before) if o > 0 and m[o] == '{' else None
+    is_block = o < 0 or m[o] == '{' and not switch and \
+        not re.search(r'(?:[(\[,=>?:&|]|\.\.\.|\breturn)$', before)
+    conds, label, start, i = [], None, o + 1, o + 1
+    while i < pos:
+        c = m[i]
+        if c in '([{':
+            i = sf.pairs.get(i, i) + 1
+            if c == '{' and re.match(r'\s*(?:[\w@$([{]|$)', m[i:pos]) and not re.match(r'\s*else\b', m[i:pos]):
+                conds, start = [], i            # the end of a block statement
+            continue
+        if c == ';' or c == ',' and not is_block:
+            i += 1
+            if not re.match(r'\s*else\b', m[i:pos]):
+                conds, start = [], i
+            if c == ',':
+                label = None                    # the next arm of a switch expression
+            continue
+        if c == '<':
+            gm = GENERIC_ARGS.match(m, i, pos)
+            if gm:
+                i = gm.end()
+                continue
+        if c == '?':
+            if m[i + 1:i + 2] in ('?', '.', '['):
+                i += 2
+                continue
+            if m[i - 1:i].isspace() or not NULLABLE_TYPE.search(m[start:i]):
+                conds.append((TERNARY_CONDITION.split(code[start:i])[-1], True, '?'))
+                start = i + 1
+        elif c == ':':
+            while conds and conds[-1][2] == '?' and not conds[-1][1]:
+                conds.pop()
+            if conds and conds[-1][2] == '?':
+                conds[-1] = (conds[-1][0], False, '?')
+                start = i + 1
+        elif c == '=' and m.startswith('=>', i):
+            if switch and not label:
+                label = code[start:i]
+            i, start = i + 2, i + 2
+            continue
+        else:
+            gm = GUARD_TOKEN.match(m, i, pos) if c in 'iecd' and not _ident(m, i - 1) else None
+            if gm:
+                word, i = gm.group(1), gm.end()
+                po = i + len(m[i:pos]) - len(m[i:pos].lstrip())
+                if word == 'if' and m[po:po + 1] == '(' and sf.pairs.get(po, pos) < pos:
+                    conds.append((code[po + 1:sf.pairs[po]], True, 'if'))
+                    i = sf.pairs[po] + 1
+                elif word == 'else':
+                    while conds and not (conds[-1][2] == 'if' and conds[-1][1]):
+                        conds.pop()
+                    if conds:
+                        conds[-1] = (conds[-1][0], False, 'if')
+                elif word in ('case', 'default'):
+                    colon = m.find(':', i, pos)
+                    label = code[i:colon] if word == 'case' and colon > 0 else None
+                    conds, i = [], colon + 1 if colon > 0 else i
+                start = i
+                continue
+        i += 1
+    if switch and label and DEV_VALUE.search(label) and not PROD_VALUE.search(label) and \
+            FLAVOR_NAME.search(switch.group(1) + ' ' + label):
+        conds.append(('kDebugMode', True, 'case'))
+    return conds
 
 
 def debug_guarded(sf, pos):
-    """True if pos sits in an if/assert block (or a braceless if/ternary) guarded by a debug flag."""
-    ln = sf.line_of(pos)
-    line_start = sf.line_starts[ln - 1]
-    head = sf.masked[max(0, line_start - 200):pos]
-    # braceless `if (kDebugMode) print(...)` or `kDebugMode ? X : null` on this statement
-    stmt = re.split(r'[;{}]', head)[-1]
-    if DEBUG_GUARD.search(stmt):
-        return True
-    for o in sf.enclosing_braces(pos)[:4]:
-        hdr = sf.masked[max(0, o - 200):o]
-        hdr = re.split(r'[;}]', hdr)[-1]
-        if DEBUG_GUARD.search(hdr):
+    """True if the code at pos runs only outside release builds: under a debug flag (`if`, `else` of a release
+    flag, ternary, collection-if, a dev flavor's `case`) or inside an assert."""
+    while pos > 0:
+        o = pos - 1
+        while o >= 0 and sf.masked[o] not in '([{':
+            o = min(o, sf.pairs.get(o, o)) - 1 if sf.masked[o] in ')]}' else o - 1
+        if any(implies_debug(text, value) for text, value, _kind in governing_conditions(sf, o, pos)):
             return True
-        if re.search(r'\bassert\s*\(\s*\(\s*\)\s*$', hdr):
+        if o > 0 and sf.masked[o] == '(' and re.search(r'\bassert\s*$', sf.masked[max(0, o - 12):o]):
             return True
+        pos = o
     return False
 
 
@@ -681,15 +815,48 @@ ANALYTICS_RE = re.compile(
     r'logCustomEvent|registerSuperProperties)\s*\(|'
     r'(?<![\w.])Breadcrumb\s*\(|[cC]rashlytics\w*(?:\s*\.\s*instance)?\s*\.\s*log\s*\(')
 STORE_RE = re.compile(r'\.\s*(setString|setStringList|put|write)\s*\(')
+STORE_WORDS = {'box', 'cache', 'db', 'database', 'hive', 'kv', 'pref', 'prefs', 'storage', 'store'}
+HTTP_NAMED_ARG = re.compile(r'^\s*(?:data|body|headers|queryParameters|options|cancelToken|encoding|onSendProgress)\s*:')
+
+
+def is_http_put(sf, recv, parts):
+    """True if `recv.put(...)` sends an HTTP PUT (dio.put, http.put, _client.put) instead of storing a value."""
+    names = re.findall(r'[A-Za-z_$][\w$]*', recv)
+    words = [w for n in names for w in words_of(n)]
+    if any(HTTP_NAMED_ARG.match(sf.masked[s:e]) for s, e in parts[1:]):
+        return True
+    if STORE_WORDS & set(words):
+        return False
+    if {'dio', 'http'} & set(words) or names and words_of(names[-1])[-1:] in (['client'], ['api'], ['rest']):
+        return True
+    return bool(re.match(r'\s*r?[\'"](?:/|https?:)', sf.code[parts[0][0]:parts[0][1]]))
+
+
 AUTH_HDR_RE = re.compile(r'[\'"](?:Authorization|authorization|AUTHORIZATION|X-Auth-Token|x-auth-token|X-Access-Token|'
-                         r'x-access-token|X-Api-Key|x-api-key|X-API-KEY|X-API-Key|Api-Key|api-key|apikey)[\'"]\s*[:\],)]|'
+                         r'x-access-token|X-Api-Key|x-api-key|X-API-KEY|X-API-Key|Api-Key|api-key|apikey)[\'"]\s*([:\],)])|'
                          r'\bHttpHeaders\s*\.\s*authorizationHeader\b|[\'"]Bearer\s+\$')
+HEADER_WRITE_RE = re.compile(r'(?:\b\w*[hH]eaders\s*[?!]?\s*\.{1,2}\s*\w+|\b(?:set|add|put|with|append)\w*Header\w*|'
+                             r'\bMapEntry(?:\s*<[^<>]*>)?)\s*\(\s*$')
+HEADER_READ_RE = re.compile(r'\b\w*[hH]eaders\s*[?!]?\s*\.\s*(?:containsKey|remove|value|removeAll)\s*\(\s*$')
+
+
+def auth_headers(sf):
+    """Matches of AUTH_HDR_RE that name an HTTP header. `Text('Authorization')` and a list of section titles don't."""
+    for m in AUTH_HDR_RE.finditer(sf.code):
+        before = sf.masked[max(0, m.start() - 80):m.start()]
+        after = m.group(1)
+        if after == ',' and not HEADER_WRITE_RE.search(before) or after == ')' and not HEADER_READ_RE.search(before) or \
+                after == ':' and re.search(r'(?:\?|\bcase)\s*$', before):
+            continue
+        yield m
+
+
 HTTP_LOGGERS = ('LogInterceptor', 'PrettyDioLogger', 'TalkerDioLogger', 'AwesomeDioInterceptor',
                 'CurlLoggerDioInterceptor', 'ChuckerDioInterceptor', 'AliceDioAdapter', 'DioLoggingInterceptor',
                 'RequestsInspectorInterceptor')
 HTTP_LOGGER_RE = re.compile(r'(?<![\w.])(?:const\s+|new\s+)?(' + '|'.join(HTTP_LOGGERS) + r')\s*\(|\b(\w*alice\w*)\s*\.\s*getDioInterceptor\s*\(', re.I)
 CERT_RE = re.compile(r'\b(badCertificateCallback|onBadCertificate|validateCertificate)\s*[:=]\s*'
-                     r'(?:\([^()]*\)|\w+)\s*(?:=>\s*true\b|\{\s*return\s+true\s*;\s*\})')
+                     r'(?:\([^()]*\)|\w+)\s*(?:=>\s*true\b|(\{))')
 JS_ON_RE = re.compile(r'\bJava[sS]criptMode\s*\.\s*unrestricted\b|\bjavaScriptEnabled\s*:\s*true\b|(?<![\w.])InAppWebView\s*\(')
 JS_OFF_RE = re.compile(r'\bjavaScriptEnabled\s*:\s*false\b')
 NAV_GUARD_RE = re.compile(r'\bonNavigationRequest\s*:|\bshouldOverrideUrlLoading\s*:|\bnavigationDelegate\s*:')
@@ -788,6 +955,8 @@ class Checker(object):
             if meth in ('setString', 'setStringList'):
                 kind = 'prefs'
             elif meth == 'put':
+                if is_http_put(sf, recv, parts):
+                    continue
                 kind = 'hive' if (re.search(r'box|hive', recv_l) or re.search(r"package:hive", sf.code)) else 'kv'
             elif meth == 'write' and (re.search(r'package:get_storage', sf.code) or re.search(r'\bbox\b|getstorage|_storage\b|storage$', recv_l)):
                 if not re.search(r'package:get_storage', sf.code) and re.search(r'package:flutter_secure_storage', sf.code):
@@ -871,7 +1040,7 @@ class Checker(object):
             return
         if sf.role in ('source', 'service', 'repository-impl', 'dto') or DATA_PATH_RE.search(sf.rel):
             return
-        for m in AUTH_HDR_RE.finditer(sf.code):
+        for m in auth_headers(sf):
             line = sf.line_of(m.start())
             where = '%s/%s' % (sf.layer, sf.role)
             self.add('SEC-002', sf, line, None, 'set in a %s file. %s' % (where, self.place()))
@@ -943,7 +1112,7 @@ class Checker(object):
                     self.add('SEC-004', sf, line, 'low', 'a push/device token (%s): less sensitive than a session token, '
                              'but it lets anyone with the server key target this device' % what)
                     continue
-                if kind == 'log' and ch and ch.split('.')[-1].strip() == 'headers' and not AUTH_HDR_RE.search(sf.code):
+                if kind == 'log' and ch and ch.split('.')[-1].strip() == 'headers' and not any(auth_headers(sf)):
                     self.add('SEC-004', sf, line, 'low', 'logs all of %s: they carry Authorization/Cookie whenever the request is '
                              'authenticated (none is set in this file)' % ch)
                     continue
@@ -997,8 +1166,19 @@ class Checker(object):
             self.add('SEC-005', sf, sf.line_of(m.start()), sev, note + '. Wrap it in `if (kDebugMode)`')
 
     # SEC-006 ---------------------------------------------------------------
+    @staticmethod
+    def accepts_everything(sf, o):
+        """True if the callback body at o ends in `return true;` and has no other way out. A log line or a local
+        before it changes nothing; another return value or a throw means the callback does decide."""
+        body = sf.masked[o + 1:sf.braces.get(o, o + 1)]
+        exits = re.findall(r'\breturn\b\s*([^;]*);|\b(throw|rethrow)\b', body)
+        return bool(re.search(r'(?:^|[;}])\s*return\s+true\s*;\s*$', body)) and \
+            all(value.strip() == 'true' for value, _throw in exits)
+
     def check_cert(self, sf):
         for m in CERT_RE.finditer(sf.masked):
+            if m.group(2) and not self.accepts_everything(sf, m.start(2)):
+                continue
             line = sf.line_of(m.start())
             if debug_guarded(sf, m.start()):
                 self.add('SEC-006', sf, line, 'low', 'debug-only guard; prefer trusting a dev CA on the emulator. scan.sh: NET-ACCEPT-ALL')

@@ -37,6 +37,28 @@ PY
   then pass "$name"; else bad "$name"; fi
 }
 
+# expect_marked <name> <fixture-dir> <json-file>: the findings are exactly the lines marked `// expect: <ID>`
+expect_marked() {
+  if python3 -I - "$2" "$3" <<'PY'
+import json, os, re, sys
+root, d = sys.argv[1], json.load(open(sys.argv[2], encoding='utf-8'))
+want = set()
+for base, _dirs, names in os.walk(os.path.join(root, 'lib')):
+    for n in names:
+        p = os.path.join(base, n)
+        for i, line in enumerate(open(p, encoding='utf-8'), 1):
+            m = re.search(r'// expect: ([A-Z]+-\d+)', line)
+            if m:
+                want.add((m.group(1), os.path.relpath(p, root).replace(os.sep, '/'), i))
+got = {(f['id'], f['file'], f['line']) for f in d['findings']}
+for label, items in (('missed', want - got), ('false alarm', got - want)):
+    for x in sorted(items):
+        sys.stderr.write('    %s: %s %s:%d\n' % ((label,) + x))
+sys.exit(0 if want and want == got else 1)
+PY
+  then pass "$1"; else bad "$1"; fi
+}
+
 checksum() { (cd "$1" && find . -type f | LC_ALL=C sort | while read -r f; do cksum "$f"; done); }
 
 # --- syntax: stays Python 3.8 compatible
@@ -142,6 +164,10 @@ assert "fallback: clean fixture still zero" "$TMP/fbc.json" "d['findings'] == []
 # --- --profile override
 python3 -I "$CHECK" "$FIX/violations" --json --profile bloc > "$TMP/p.json"
 assert "--profile overrides detection and the fix hint" "$TMP/p.json" "d['profile']['presentation'] == 'bloc' and d['profile']['source'].startswith('declared') and 'Bloc:' in of('PERF-001')[0]['note'] and 'Bloc:' in of('PERF-008')[0]['note']"
+
+# --- Dart 3 syntax: record and object patterns, dot shorthands, an inline compute callback
+python3 -I "$CHECK" "$FIX/dart3_syntax" --json > "$TMP/d3.json"
+expect_marked "dart3_syntax: exactly the marked lines (PERF-001, 006, 011)" "$FIX/dart3_syntax" "$TMP/d3.json"
 
 # --- FPS_ARCH_JSON reuse (CONTRACTS §20): a matching document is used, a foreign one is ignored
 ARCH="$SKILL/../flutter-architecture/scripts/arch_check.py"

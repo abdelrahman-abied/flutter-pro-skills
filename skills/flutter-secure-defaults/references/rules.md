@@ -56,6 +56,12 @@ Low is hygiene, and Info is not a defect.
 - **Grading.** The `note` explains every grade: debug guards (`kDebugMode`,
   `!kReleaseMode`, `assert`) lower it, and off-device sinks (analytics, crash
   reports) raise it.
+- **Debug guards are read as conditions.** The guard must hold only outside
+  release builds, so `if (!kDebugMode)` isn't one, but its `else` is.
+  `kDebugMode && x` guards and `kDebugMode || x` doesn't. A guard covers its own
+  statement, ternary branch or collection element, not the next one in the
+  list. A flavor check counts when it excludes production
+  (`flavor == Flavor.dev`, `flavor != Flavor.prod`).
 - **Masking.** Every `evidence` string passes through a masker. Vendor-format
   secrets, values assigned to secret-named fields, and long high-entropy
   literals become `prefix…(N chars)`. The prefix is the vendor prefix
@@ -81,7 +87,7 @@ names the scan.sh check.
 | scan.sh check | This checker | Difference |
 |---|---|---|
 | `STO-TOKEN-PREFS` | SEC-001 | adds Hive, GetStorage, generic `.put` stores, drift and sqflite columns, and key constants (`_tokenKey`, `Keys.accessToken`); skips `refresh` timestamps (`last_refresh_time`) |
-| `NET-ACCEPT-ALL` | SEC-006 | adds block bodies (`{ return true; }`), `onBadCertificate`, Dio `validateCertificate`; grades debug-only guards Low |
+| `NET-ACCEPT-ALL` | SEC-006 | adds block bodies that end in `return true;`, `onBadCertificate`, Dio `validateCertificate`; grades debug-only guards Low |
 | `PRV-LOG-LEAK` | SEC-004 | needs a secret-named *expression*, not a substring (scan.sh matches `pin` in "Skipping"/"Ping" and `token` in prose); adds `log.x(…)`, Talker and `logging` loggers, analytics and crash-report calls (High); leaves form-field values to FORM-004 |
 | `SEC-HARDCODED`, `SEC-CLOUDKEY` | SEC-008 | masks values (scan.sh prints the line as-is); more vendor formats; grades a Firebase `apiKey` and an anon JWT as Info (public by design) instead of Critical; decodes JWT roles (`service_role` is High) |
 | `WEB-JS-CHANNEL` | SEC-007 | reports JavaScript **without a navigation guard**, not every JS use; a JS channel raises it to High; flutter_inappwebview's default-on JS and dead `shouldOverrideUrlLoading` |
@@ -147,6 +153,8 @@ confirm whether it's encrypted. Hive is Low if any box in the project uses
 database check is skipped when `sqlcipher_flutter_libs`/`sqflite_sqlcipher`
 is a dependency or a `PRAGMA key` exists. Database hits are reported once
 per file.
+**Not reported.** An HTTP PUT (`dio.put('/v1/user/password', data: …)`,
+`http.put`, `_client.put`): it sends the value, it doesn't store it.
 **False positives.** A key named like a token that holds something else
 (`'token_expiry'` and `'last_refresh'` are already skipped). A hashed PIN
 column (still crackable offline for short PINs, so keep it Medium at least).
@@ -174,6 +182,9 @@ final user = await ref.read(getProfileProvider)();
 
 **Fix** per pattern: the note carries the profile's placement (see
 `secure-defaults-by-layer.md`).
+**Not reported.** The word as text, such as `Text('Authorization')` or a list of
+section titles. The string has to be a map key, an index or a header call's
+argument.
 **False positives.** A composition-root file that wires the client, when it
 is misclassified (move it under `core/network/` or suppress it with a reason).
 
@@ -250,6 +261,9 @@ inspectors keep full traffic on the device and show it to whoever holds it.
 dio.interceptors.add(LogInterceptor());
 // Good
 if (kDebugMode) dio.interceptors.add(LogInterceptor(requestHeader: false));
+// Bad: runs in release only, and the second element has no guard at all
+if (!kDebugMode) dio.interceptors.add(LogInterceptor());
+dio.interceptors.addAll([if (kDebugMode) CurlInterceptor(), LogInterceptor()]);
 ```
 
 **False positives.** A guard the checker doesn't recognise (a custom
@@ -261,7 +275,8 @@ if (kDebugMode) dio.interceptors.add(LogInterceptor(requestHeader: false));
 
 **High** (Low under a debug guard) · detect: script
 (`badCertificateCallback`, `onBadCertificate`, `validateCertificate`
-assigned `(…) => true` or `{ return true; }`)
+assigned `(…) => true`, or a body that ends in `return true;` with no other
+result, whatever it logs first)
 
 **Why.** Any certificate is accepted, so any proxy or attacker on the path
 reads and changes all traffic, tokens included. This is the most common way

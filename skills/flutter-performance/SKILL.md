@@ -98,7 +98,7 @@ debug flags and an `integration_test` benchmark with `traceAction` are in
 
 | Concern | MVN | Riverpod | MVVM | Bloc / Cubit | Provider | GetX | setState |
 |---|---|---|---|---|---|---|---|
-| rebuild one value | `ref.watch(p.select((s) => s.x))` | same; through `AsyncValue` with `valueOrNull?.x` | `ListenableBuilder(listenable: vm.cmd, child:)`, `ValueListenableBuilder` | `context.select`, `BlocSelector`, `buildWhen` | `context.select`, `Selector` | one `Obx` per leaf, `GetBuilder(id:)` | push state into a small `StatefulWidget` |
+| rebuild one value | `ref.watch(p.select((s) => s.x))` | same; through `AsyncValue` with `value?.x` (Riverpod 2: `valueOrNull?.x`) | `ListenableBuilder(listenable: vm.cmd, child:)`, `ValueListenableBuilder` | `context.select`, `BlocSelector`, `buildWhen` | `context.select`, `Selector` | one `Obx` per leaf, `GetBuilder(id:)` | push state into a small `StatefulWidget` |
 | heavy parse / transform | data source or repository impl (`Isolate.run`) | the repository behind the provider | service or repository | data provider or repository | the service | provider/repository | a service function |
 | sorted/filtered lists | use case or notifier, exposed in state | a derived provider | view model | event handler before `emit` | the model | the controller | when the data arrives |
 | scroll/animation visuals | widget (`ListenableBuilder` on the controller) | widget | widget | widget; add an event only on thresholds | widget | widget; `Rx` only on thresholds | widget, `setState` only on change |

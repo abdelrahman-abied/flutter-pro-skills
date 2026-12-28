@@ -84,8 +84,8 @@ RULES = {
 }
 
 ANNOUNCE_FIX = {
-    'mvn': 'MVN: emit a sealed effect (or a status) from the notifier and call SemanticsService.announce in a '
-           'ref.listen in the view, with the localised text',
+    'mvn': 'MVN: emit a sealed effect (or a status) from the notifier and call SemanticsService.sendAnnouncement '
+           'in a ref.listen in the view, with the localised text',
     'riverpod': 'Riverpod: expose the status from the provider and announce from ref.listen in the widget',
     'mvvm': 'MVVM: let the view model expose the result (Command completed/error) and announce from the view\'s '
             'command listener',
@@ -1008,16 +1008,17 @@ class Checker(object):
             if hit:
                 self.add(df, 'A11Y-007', mm.start(), df.snippet(mm.start(), e),
                          note='`%s` becomes the semantic label' % hit)
-        for mm in re.finditer(r'\b(?:SemanticsService\s*\.\s*(?:announce|sendAnnouncement)|sendAnnouncement)\s*\(',
-                              df.masked):
+        for mm in re.finditer(r'\b(?:SemanticsService\s*\.\s*(announce)|(?:SemanticsService\s*\.\s*)?sendAnnouncement)'
+                              r'\s*\(', df.masked):
             po = mm.end() - 1
             pc = df.parens.get(po)
             if pc is None:
                 continue
             args, _ = split_args(df, po)
-            if not args:
+            i = 0 if mm.group(1) else 1             # announce(message, …), sendAnnouncement(view, message, …)
+            if len(args) <= i:
                 continue
-            hit = self._secret_expr(df, args[0][1], args[0][2])
+            hit = self._secret_expr(df, args[i][1], args[i][2])
             if hit:
                 fix = SECRET_ANNOUNCE_FIX.get(self.profile, '')
                 self.add(df, 'A11Y-007', mm.start(), df.snippet(mm.start(), pc + 1),
