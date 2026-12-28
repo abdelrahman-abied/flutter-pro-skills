@@ -1139,6 +1139,7 @@ def cmd_compact(path):
     text = open(path, errors='replace').read()
     if re.search(r'^No Dart files in scope\.$', text, re.M):
         print('== FINDINGS: nothing was checked (no Dart files in scope)')
+        print(''.join('  %s\n' % l for l in text.split('\n') if l.startswith('Not checked: ')), end='')
         return
     sections, cur = [], None
     for line in text.split('\n'):

@@ -630,6 +630,19 @@ if command -v git >/dev/null 2>&1; then
   echo "$sd" | grep -q 'NET-ACCEPT-ALL' && ! echo "$sd" | grep -q 'NET-NO-PINNING\|COD-DEBUG-PRINT' \
     && echo "$sd" | grep -q '^  diff mode: 2 hit(s) outside the changed files or project-wide omitted' \
     && pass "diff mode: SECURITY AUDIT keeps only hits in changed files" || bad "diff mode audit: $(echo "$sd" | tr '\n' ' ')"
+  # checkers report on pubspec.yaml, ARB files, manifests and CI files too, so a diff must name those
+  printf '\n# touched\n' >> "$TMP/ciapp/pubspec.yaml"
+  srun --diff HEAD > "$TMP/s_diff2.txt" 2>&1
+  section "$TMP/s_diff2.txt" '== SECURITY DEFAULTS' | grep -q '^  files: lib/features/cart/data/sources/cart_api.dart,pubspec.yaml$' \
+    && section "$TMP/s_diff2.txt" '== ERROR HANDLING' | grep -q '^  files: lib/features/cart/data/sources/cart_api.dart$' \
+    && pass "diff mode: checkers that read more than Dart get the other changed files" || bad "diff mode, pubspec.yaml: $(grep '  files:' "$TMP/s_diff2.txt" | sort | uniq -c | tr '\n' ' ')"
+  (cd "$TMP/ciapp" && git checkout -q -- lib)
+  srun --diff HEAD > "$TMP/s_diff3.txt" 2>&1; rc=$?
+  srun --diff HEAD --findings-only > "$TMP/s_diff4.txt" 2>&1; rc2=$?
+  [ "$rc$rc2" = 00 ] && grep -q '^No Dart files in scope.$' "$TMP/s_diff3.txt" && grep -q '^Not checked: 1 other changed file(s), such as pubspec.yaml' "$TMP/s_diff3.txt" \
+    && grep -q '^  Not checked: 1 other changed file(s), such as pubspec.yaml' "$TMP/s_diff4.txt" \
+    && pass "diff mode: a diff without Dart files names what wasn't checked" || bad "diff mode, only pubspec.yaml: rc=$rc/$rc2 $(tail -2 "$TMP/s_diff3.txt" "$TMP/s_diff4.txt" | tr '\n' '|')"
+  (cd "$TMP/ciapp" && git checkout -q -- pubspec.yaml && printf '\n// touched\n' >> lib/features/cart/data/sources/cart_api.dart)
 else skip "diff-mode sibling tests (git not on PATH)"; fi
 
 # CI exit policy + $GITHUB_STEP_SUMMARY

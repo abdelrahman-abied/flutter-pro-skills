@@ -8,7 +8,7 @@
 #             [--no-platform] [--no-adaptive] [--no-firebase] [--skip <list>]
 #             [--profile <p>] [--max <n>] [--ci] [--fail-on high|medium|low] [--baseline <file>]
 #
-#   --diff <ref>     only report on .dart files changed vs <ref> (committed + uncommitted + untracked)
+#   --diff <ref>     only report on files changed vs <ref> (committed + uncommitted + untracked); needs a changed .dart file
 #   --no-extra       skip the informational pass with the stricter Effective Dart lint set
 #   --no-arch        skip the architecture pass (flutter-architecture/scripts/arch_check.py)
 #   --no-tests       skip the test-gap pass (flutter-testing/scripts/test_gaps.py)
@@ -147,11 +147,11 @@ SEC="$WORK/sections"; mkdir -p "$SEC"   # each section's output, for the step su
 # ---- file scope -------------------------------------------------------------
 if [[ -n "$DIFF_REF" ]]; then
   # a ref that git can't find (a shallow clone in CI) must not read as "nothing changed"
-  if ! git -C "$ROOT" diff --name-only --diff-filter=ACMR "$DIFF_REF" -- '*.dart' > "$WORK/files.git" 2> "$WORK/git.err"; then
+  if ! git -C "$ROOT" diff --name-only --diff-filter=ACMR "$DIFF_REF" > "$WORK/files.git" 2> "$WORK/git.err"; then
     echo "error: --diff $DIFF_REF: $(head -n 1 "$WORK/git.err")" >&2
     echo "Fetch that ref or name another one; without --diff the whole project is reviewed." >&2; exit 2
   fi
-  { cat "$WORK/files.git"; git -C "$ROOT" ls-files --others --exclude-standard --full-name -- '*.dart' 2>/dev/null; } \
+  { cat "$WORK/files.git"; git -C "$ROOT" ls-files --others --exclude-standard --full-name 2>/dev/null; } \
     | sort -u > "$WORK/files.raw"
   # git paths are relative to the repo root; make them relative to ROOT.
   # --show-prefix is symlink-safe (e.g. macOS /var -> /private/var), unlike stripping --show-toplevel.
@@ -160,8 +160,11 @@ if [[ -n "$DIFF_REF" ]]; then
     [[ -z "$f" ]] && continue
     rel="$f"; [[ -n "$PREFIX" ]] && { [[ "$f" == "$PREFIX/"* ]] || continue; rel="${f#"$PREFIX/"}"; }
     [[ -f "$ROOT/$rel" ]] && echo "$rel"
-  done < "$WORK/files.raw" > "$WORK/files.all"
+  done < "$WORK/files.raw" > "$WORK/files.changed"
+  grep '\.dart$' "$WORK/files.changed" > "$WORK/files.all"
+  grep -v '\.dart$' "$WORK/files.changed" > "$WORK/files.other"   # pubspec.yaml, ARB, manifests, CI: some checkers read them
 else
+  : > "$WORK/files.other"
   (cd "$ROOT" && find lib test bin tool integration_test -name '*.dart' -type f 2>/dev/null) | sort > "$WORK/files.all"
 fi
 # Generated files are out of scope. arch_check's files[] is the source of truth for lib/ (it knows
@@ -176,6 +179,7 @@ fi
 [[ -n "$ARCH_JSON" ]] && export FPS_ARCH_JSON="$ARCH_JSON"
 python3 -I "$SKILL_DIR/scripts/heuristics.py" scope "$ROOT" "$WORK/files.all" "$ARCH_JSON" > "$WORK/files" || cp "$WORK/files.all" "$WORK/files"
 NFILES=$(wc -l < "$WORK/files" | tr -d ' ')
+cat "$WORK/files" "$WORK/files.other" > "$WORK/files.checkers"
 
 SDK="$(dart --version 2>&1 | sed -E 's/.*version: ([^ ]+).*/\1/')"
 # is_flutter, sdk constraint, lint include(s), sdk status, package_config path, note (TSV; '-' = empty).
@@ -202,6 +206,7 @@ echo
 SCOPE_DESC="$([[ -n "$DIFF_REF" ]] && echo "diff vs \`$DIFF_REF\`" || echo "whole project") — $NFILES .dart files"
 if [[ "$NFILES" -eq 0 ]]; then
   echo "No Dart files in scope."
+  [[ -s "$WORK/files.other" ]] && echo "Not checked: $(wc -l < "$WORK/files.other" | tr -d ' ') other changed file(s), such as $(head -n 1 "$WORK/files.other"). Without --diff, the checkers that read them run."
   if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
     printf '## Flutter review\n\nScope: %s\n\nNo Dart files in scope.\n' "$SCOPE_DESC" >> "$GITHUB_STEP_SUMMARY"
   fi
@@ -339,9 +344,10 @@ fi
 
 # ---- SECURITY DEFAULTS, NAVIGATION, FORMS, I18N (CONTRACTS §14/§17 checkers) --
 # Same CLI for all four: <root> [--files <list>] [--profile <p>] [--max n]; informational, never fail CI.
+# The list holds the other changed files too: SEC-009 is reported on pubspec.yaml, I18N-001 on an ARB file.
 checker_args() {
   CK_ARGS=("$ROOT" --max "$MAX")
-  [[ -n "$DIFF_REF" ]] && CK_ARGS+=(--files "$WORK/files")
+  [[ -n "$DIFF_REF" ]] && CK_ARGS+=(--files "$WORK/files.checkers")
   [[ -n "$PROFILE" ]] && CK_ARGS+=(--profile "$PROFILE")
 }
 checker_args
