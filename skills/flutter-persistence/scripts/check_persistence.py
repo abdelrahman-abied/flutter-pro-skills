@@ -369,6 +369,41 @@ def parse_params(m, s, e):
     return out
 
 
+PRIMARY_HEAD = re.compile(r'\b(?:class|enum|extension\s+type)\s+(const\s+)?[A-Za-z_]\w*')
+TYPE_PARAMS_OPEN, PARAMS_OPEN = re.compile(r'\s*<'), re.compile(r'\s*(?:\.\s*\w+\s*)?\(')
+
+
+def primary_params(masked, i):
+    """(start, open, end) of the primary constructor of the class whose name ends at i, or None."""
+    g = TYPE_PARAMS_OPEN.match(masked, i)
+    if g:
+        depth, i = 1, g.end()
+        while depth and i < len(masked) and masked[i] not in '{;':
+            depth += {'<': 1, '>': -1}.get(masked[i], 0)
+            i += 1
+    p = PARAMS_OPEN.match(masked, i)
+    if not p:
+        return None
+    depth, k = 1, p.end()
+    while depth and k < len(masked):
+        depth += 1 if masked[k] in '([{' else -1 if masked[k] in ')]}' else 0
+        k += 1
+    return None if depth else (i, p.end() - 1, k)
+
+
+def plain_headers(masked):
+    """`masked` at the same length, with Dart primary constructors blanked: `class const A<T>({final int x}) extends B {`
+    reads as `class       A<T>                extends B {`, so the `{` of the parameters isn't taken for the class body."""
+    out, last = [], 0
+    for h in PRIMARY_HEAD.finditer(masked):
+        params = primary_params(masked, h.end())
+        for a, b in ([h.span(1)] if h.group(1) else []) + ([(params[0], params[2])] if params else []):
+            if a >= last:
+                out += [masked[last:a], re.sub(r'[^\n]', ' ', masked[a:b])]
+                last = b
+    return ''.join(out) + masked[last:]
+
+
 CLASS_RE = re.compile(r'\b(?:(?:abstract|sealed|final|base|interface|mixin)\s+)*(class|mixin|extension)\s+'
                       r'([A-Za-z_]\w*)?[^{;]*?\{')
 NAME_BEFORE = re.compile(r'([A-Za-z_$][\w$]*)\s*(?:<[^<>(){};]*(?:<[^<>(){};]*>[^<>(){};]*)*>)?\s*$')
@@ -406,7 +441,7 @@ class DartFile(object):
         return t if len(t) <= limit else t[:limit - 3] + '...'
 
     def _parse(self):
-        m = self.masked
+        m = plain_headers(self.masked)
         for mm in CLASS_RE.finditer(m):
             o = mm.end() - 1
             c = self.braces.get(o)

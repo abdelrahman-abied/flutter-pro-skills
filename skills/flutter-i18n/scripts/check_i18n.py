@@ -438,6 +438,41 @@ class DartFile(object):
 
 
 SUPPRESS_RE = re.compile(r'i18n-ignore(-file)?\s*:\s*((?:I18N-\d{3})(?:\s*,\s*I18N-\d{3})*)\s*(.*)')
+PRIMARY_HEAD = re.compile(r'\b(?:class|enum|extension\s+type)\s+(const\s+)?[A-Za-z_]\w*')
+TYPE_PARAMS_OPEN, PARAMS_OPEN = re.compile(r'\s*<'), re.compile(r'\s*(?:\.\s*\w+\s*)?\(')
+
+
+def primary_params(masked, i):
+    """(start, open, end) of the primary constructor of the class whose name ends at i, or None."""
+    g = TYPE_PARAMS_OPEN.match(masked, i)
+    if g:
+        depth, i = 1, g.end()
+        while depth and i < len(masked) and masked[i] not in '{;':
+            depth += {'<': 1, '>': -1}.get(masked[i], 0)
+            i += 1
+    p = PARAMS_OPEN.match(masked, i)
+    if not p:
+        return None
+    depth, k = 1, p.end()
+    while depth and k < len(masked):
+        depth += 1 if masked[k] in '([{' else -1 if masked[k] in ')]}' else 0
+        k += 1
+    return None if depth else (i, p.end() - 1, k)
+
+
+def plain_headers(masked):
+    """`masked` at the same length, with Dart primary constructors blanked: `class const A<T>({final int x}) extends B {`
+    reads as `class       A<T>                extends B {`, so the `{` of the parameters isn't taken for the class body."""
+    out, last = [], 0
+    for h in PRIMARY_HEAD.finditer(masked):
+        params = primary_params(masked, h.end())
+        for a, b in ([h.span(1)] if h.group(1) else []) + ([(params[0], params[2])] if params else []):
+            if a >= last:
+                out += [masked[last:a], re.sub(r'[^\n]', ' ', masked[a:b])]
+                last = b
+    return ''.join(out) + masked[last:]
+
+
 CLASS_DECL_RE = re.compile(r'\bclass\s+([A-Za-z_]\w*)\s*(?:<[^{]*?>)?\s+extends\s+([A-Za-z_][\w.]*)'
                            r'(?:\s*<[^{]*?>)?([^{]*)\{')
 CALLEE_RE = re.compile(r'((?:[A-Za-z_]\w*\s*\.\s*)*[A-Za-z_]\w*)\s*(?:<[^<>()]*(?:<[^<>()]*>[^<>()]*)*>)?\s*!?\s*$')
@@ -1663,7 +1698,8 @@ def main(argv):
             df.layer = 'presentation'
         df._tspans = None
         df.class_decls = []
-        for mm in CLASS_DECL_RE.finditer(df.masked):
+        df.heads = plain_headers(df.masked)
+        for mm in CLASS_DECL_RE.finditer(df.heads):
             o = mm.end() - 1
             c = df.braces.pairs.get(o, len(df.masked))
             df.class_decls.append((mm.group(1), o, c))
@@ -1682,7 +1718,7 @@ def main(argv):
     widget_classes = set()
     supers = {}
     for f in files:
-        for mm in CLASS_DECL_RE.finditer(f.masked):
+        for mm in CLASS_DECL_RE.finditer(f.heads):
             supers[mm.group(1)] = mm.group(2).split('.')[-1]
             if re.search(r'\b(?:implements|with)\b[^{]*\bPreferredSizeWidget\b', mm.group(3) or ''):
                 widget_classes.add(mm.group(1))

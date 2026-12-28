@@ -560,6 +560,53 @@ GUARD_HINT = re.compile(r'debug|dev|profile|prod|prd|release|log|flavo|env', re.
 MAX_CONDITION = 2000                            # longer than any guard a person writes; the rest counts as unguarded
 
 
+PRIMARY_HEAD = re.compile(r'\b(?:class|enum|extension\s+type)\s+(const\s+)?[A-Za-z_]\w*')
+TYPE_PARAMS_OPEN, PARAMS_OPEN = re.compile(r'\s*<'), re.compile(r'\s*(?:\.\s*\w+\s*)?\(')
+
+
+def primary_params(masked, i):
+    """(start, open, end) of the primary constructor of the class whose name ends at i, or None."""
+    g = TYPE_PARAMS_OPEN.match(masked, i)
+    if g:
+        depth, i = 1, g.end()
+        while depth and i < len(masked) and masked[i] not in '{;':
+            depth += {'<': 1, '>': -1}.get(masked[i], 0)
+            i += 1
+    p = PARAMS_OPEN.match(masked, i)
+    if not p:
+        return None
+    depth, k = 1, p.end()
+    while depth and k < len(masked):
+        depth += 1 if masked[k] in '([{' else -1 if masked[k] in ')]}' else 0
+        k += 1
+    return None if depth else (i, p.end() - 1, k)
+
+
+def header_fields(header):
+    """[(offset, 'final'|'var', type, name, required, default)] of the fields that the primary constructor in a masked
+    class header declares: `class const A({required final int x})`."""
+    h = PRIMARY_HEAD.search(header)
+    params = primary_params(header, h.end()) if h else None
+    if not params:
+        return []
+    out, depth, start = [], 0, params[1] + 1
+    for i in range(params[1] + 1, params[2]):
+        c = header[i]
+        if depth == 0 and c in '{[':            # the group of named or optional parameters
+            start = i + 1
+        elif c in '([{<':
+            depth += 1
+        elif depth and (c in ')]}' or c == '>' and header[i - 1] != '='):
+            depth -= 1
+        elif depth == 0 and c in ',)}]':
+            f = re.match(r'\s*(?:@\w+(?:\s*\([^()]*\))?\s*)*(required\s+)?(?:covariant\s+)?(final|var)\s+(.*?)\s*'
+                         r'(?<![\w$])([A-Za-z_$][\w$]*)\s*(?:=\s*(.*?))?\s*$', header[start:i], re.S)
+            if f:
+                out.append((start + f.start(2), f.group(2), ' '.join(f.group(3).split()), f.group(4), bool(f.group(1)), f.group(5)))
+            start = i + 1
+    return out
+
+
 class Span(object):
     """Part of a file: `code` keeps its strings, `masked` has them blanked. Both have the same length."""
 
@@ -1640,14 +1687,15 @@ class Checker(object):
         decl = re.compile(r'(?m)^[ \t]*(?:@\w+[ \t]+)?(static[ \t]+)?(late[ \t]+)?(final[ \t]+|var[ \t]+|const[ \t]+)?'
                           r'(?:([A-Za-z_$][\w$]*(?:<[^;=(){}]*>)?\??)[ \t]+)?([A-Za-z_$][\w$]*)[ \t]*(=[^=>]|;)')
         state_like = sf.role in ('state', 'logic') or bool(re.search(r'\bextends\s+(?:Equatable|\w*State)\b', m))
-        for dm in decl.finditer(m):
-            static, late, kw, typ, name, end = dm.groups()
+        found = [(dm.groups()[:5], dm.start(5), sf.depth(dm.start(5)), dm.end(6) - 1) for dm in decl.finditer(m)]
+        for h in PRIMARY_HEAD.finditer(m):          # the fields of a primary constructor: `class const A({final String? token})`
+            for at, kw, typ, name, _req, _default in header_fields(m[h.start():(primary_params(m, h.end()) or (0, 0, 0))[2]]):
+                found.append(((None, None, kw, typ, name), h.start() + at, 1, None))
+        for (static, late, kw, typ, name), pos, depth, value in found:
             if typ in ('return', 'import', 'export', 'part', 'library', 'typedef', 'else', 'await', 'yield', 'throw', 'case', 'show', 'hide', 'as'):
                 continue
             if not typ and not kw:
                 continue
-            pos = dm.start(5)
-            depth = sf.depth(pos)
             top = depth == 0
             if not (top or static or (state_like and depth == 1)):
                 continue
@@ -1656,13 +1704,13 @@ class Checker(object):
             if typ and re.search(r'^Object\??$|^dynamic$|CancelToken|IsolateToken|Key\b|Controller|FocusNode|Notifier|Stream|Completer|'
                                  r'Regex|RegExp|Widget|Duration|bool|int|double|DateTime|Timer|Function|Callback', typ):
                 continue
-            rhs = m[dm.end(6) - 1:m.find(';', dm.end(6) - 1) if m.find(';', dm.end(6) - 1) > 0 else dm.end(6)]
-            rhs_code = sf.code[dm.end(6) - 1:dm.end(6) - 1 + len(rhs)]
+            rhs = '' if value is None else m[value:m.find(';', value) if m.find(';', value) > 0 else value + 1]
+            rhs_code = '' if value is None else sf.code[value:value + len(rhs)]
             lit = re.match(r'^=?\s*r?[\'"]([^\'"]*)[\'"]\s*$', rhs_code.strip())
             if (kw or '').strip() == 'const' or lit:
                 continue  # constants: key names, or SEC-008 if the value is a credential
             words = words_of(name)
-            line = sf.line_of(dm.start(5))
+            line = sf.line_of(pos)
             is_provider = bool(re.search(r'Provider\b|Provider\s*<|StateProvider|\.obs\b|Rx\w*<|ValueNotifier', rhs + (typ or '')))
             if top or static:
                 mutable = not (kw or '').strip() in ('final', 'const')
@@ -1689,7 +1737,7 @@ class Checker(object):
     def check_body_logs(self, sf, log_lines):
         if not (sf.layer == 'data' or sf.role in ('source', 'service', 'repository-impl')):
             return
-        authish = bool(AUTHISH_RE.search(sf.rel.split('/')[-1])) or bool(re.search(r'class\s+\w*(?:Auth|Login|Session|Token|Account|User|Payment)\w*', sf.masked))
+        authish = bool(AUTHISH_RE.search(sf.rel.split('/')[-1])) or bool(re.search(r'class\s+(?:const\s+)?\w*(?:Auth|Login|Session|Token|Account|User|Payment)\w*', sf.masked))
         for m in LOG_CALL_RE.finditer(sf.masked):
             line = sf.line_of(m.start())
             if line in log_lines:

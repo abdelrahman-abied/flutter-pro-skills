@@ -235,6 +235,41 @@ def match_pairs(masked, open_c, close_c):
 
 
 STR_LIT = re.compile(r'''(r?)(?:'([^'\\\n]*(?:\\.[^'\\\n]*)*)'|"([^"\\\n]*(?:\\.[^"\\\n]*)*)")''')
+PRIMARY_HEAD = re.compile(r'\b(?:class|enum|extension\s+type)\s+(const\s+)?[A-Za-z_]\w*')
+TYPE_PARAMS_OPEN, PARAMS_OPEN = re.compile(r'\s*<'), re.compile(r'\s*(?:\.\s*\w+\s*)?\(')
+
+
+def primary_params(masked, i):
+    """(start, open, end) of the primary constructor of the class whose name ends at i, or None."""
+    g = TYPE_PARAMS_OPEN.match(masked, i)
+    if g:
+        depth, i = 1, g.end()
+        while depth and i < len(masked) and masked[i] not in '{;':
+            depth += {'<': 1, '>': -1}.get(masked[i], 0)
+            i += 1
+    p = PARAMS_OPEN.match(masked, i)
+    if not p:
+        return None
+    depth, k = 1, p.end()
+    while depth and k < len(masked):
+        depth += 1 if masked[k] in '([{' else -1 if masked[k] in ')]}' else 0
+        k += 1
+    return None if depth else (i, p.end() - 1, k)
+
+
+def plain_headers(masked):
+    """`masked` at the same length, with Dart primary constructors blanked: `class const A<T>({final int x}) extends B {`
+    reads as `class       A<T>                extends B {`, so the `{` of the parameters isn't taken for the class body."""
+    out, last = [], 0
+    for h in PRIMARY_HEAD.finditer(masked):
+        params = primary_params(masked, h.end())
+        for a, b in ([h.span(1)] if h.group(1) else []) + ([(params[0], params[2])] if params else []):
+            if a >= last:
+                out += [masked[last:a], re.sub(r'[^\n]', ' ', masked[a:b])]
+                last = b
+    return ''.join(out) + masked[last:]
+
+
 CLASS_RE = re.compile(r'\b(?:class|mixin|enum|extension)\s+([A-Za-z_]\w*)?[^{;()]*?\{')
 SUPPRESS_RE = re.compile(r'nav-ignore(-file)?\s*:\s*((?:NAV-\d{3})(?:\s*,\s*NAV-\d{3})*)\s*(.*)')
 
@@ -259,10 +294,11 @@ class DartFile(object):
             self.parent[o] = stack[-1] if stack else None
             stack.append(o)
         self.classes = []
-        for cm in CLASS_RE.finditer(self.masked):
+        self.heads = plain_headers(self.masked)
+        for cm in CLASS_RE.finditer(self.heads):
             o = cm.end() - 1
             if o in self.braces:
-                self.classes.append((cm.group(1) or '', o, self.braces[o], self.masked[cm.start():o]))
+                self.classes.append((cm.group(1) or '', o, self.braces[o], self.heads[cm.start():o]))
         self.class_opens = set(c[1] for c in self.classes)
         self.layer, self.role, self.feature = 'other', 'other', None
         self.suppress_line, self.suppress_file = {}, {}
@@ -648,7 +684,7 @@ class Checker(object):
         p = self.p
         sub_names = set()
         for df in p.files:
-            for mm in re.finditer(r'\bclass\s+(\w+)[^{]*?\bextends\s+GoRoute\b(?!Data)', df.masked):
+            for mm in re.finditer(r'\bclass\s+(\w+)[^{]*?\bextends\s+GoRoute\b(?!Data)', df.heads):
                 sub_names.add(mm.group(1))
         names = ['GoRoute'] + sorted(sub_names)
         self.routes = []      # dicts: df, pos, raw, path(own), full, parent
@@ -977,7 +1013,7 @@ class Checker(object):
                                       'an inbound one-time link may carry a token: consume it in redirect/onEnter, '
                                       'exchange it, then go() to a clean location'))
         for df in self.p.files:
-            for cm in re.finditer(r'\bclass\s+\w+[^{;]*\bextends\s+(?:GoRouteData|RelativeGoRouteData)\b[^{;]*\{', df.masked):
+            for cm in re.finditer(r'\bclass\s+\w+[^{;]*\bextends\s+(?:GoRouteData|RelativeGoRouteData)\b[^{;]*\{', df.heads):
                 o = cm.end() - 1
                 body = df.masked[o:df.braces.get(o, o)]
                 for fm in re.finditer(r'\bfinal\s+[\w<>?]+\s+(\w+)\s*;', body):
@@ -1040,7 +1076,7 @@ class Checker(object):
                         out.append((df, a[0], kind, callback_body(df, a[0], a[1], self.p.funcs),
                                     po if top else None))
             for cm in re.finditer(r'\bclass\s+\w+[^{;]*\bextends\s+(?:GoRouteData|RelativeGoRouteData)\b[^{;]*\{',
-                                  df.masked):
+                                  df.heads):
                 o = cm.end() - 1
                 for rm in re.finditer(r'\bredirect\s*\(\s*BuildContext\b', df.masked[o:df.braces.get(o, o)]):
                     p0 = o + rm.end() - 1

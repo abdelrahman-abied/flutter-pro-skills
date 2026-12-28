@@ -347,6 +347,41 @@ class DartFile(object):
         return False
 
 
+PRIMARY_HEAD = re.compile(r'\b(?:class|enum|extension\s+type)\s+(const\s+)?[A-Za-z_]\w*')
+TYPE_PARAMS_OPEN, PARAMS_OPEN = re.compile(r'\s*<'), re.compile(r'\s*(?:\.\s*\w+\s*)?\(')
+
+
+def primary_params(masked, i):
+    """(start, open, end) of the primary constructor of the class whose name ends at i, or None."""
+    g = TYPE_PARAMS_OPEN.match(masked, i)
+    if g:
+        depth, i = 1, g.end()
+        while depth and i < len(masked) and masked[i] not in '{;':
+            depth += {'<': 1, '>': -1}.get(masked[i], 0)
+            i += 1
+    p = PARAMS_OPEN.match(masked, i)
+    if not p:
+        return None
+    depth, k = 1, p.end()
+    while depth and k < len(masked):
+        depth += 1 if masked[k] in '([{' else -1 if masked[k] in ')]}' else 0
+        k += 1
+    return None if depth else (i, p.end() - 1, k)
+
+
+def plain_headers(masked):
+    """`masked` at the same length, with Dart primary constructors blanked: `class const A<T>({final int x}) extends B {`
+    reads as `class       A<T>                extends B {`, so the `{` of the parameters isn't taken for the class body."""
+    out, last = [], 0
+    for h in PRIMARY_HEAD.finditer(masked):
+        params = primary_params(masked, h.end())
+        for a, b in ([h.span(1)] if h.group(1) else []) + ([(params[0], params[2])] if params else []):
+            if a >= last:
+                out += [masked[last:a], re.sub(r'[^\n]', ' ', masked[a:b])]
+                last = b
+    return ''.join(out) + masked[last:]
+
+
 CLASS_RE = re.compile(r'\b((?:(?:abstract|sealed|final|base|interface|mixin)\s+)*)(class|mixin|enum|extension)\s+'
                       r'([A-Za-z_]\w*)?[^{;]*?\{')
 IMPORT_RE = re.compile(r'^\s*(?:import|export)\s+[\'"]([^\'"]+)[\'"]', re.M)
@@ -386,6 +421,7 @@ def parse_file(df, package):
             for i in ids:
                 df.suppress_line.setdefault(ln, {})[i] = reason
     # classes
+    m = plain_headers(m)
     for cm in CLASS_RE.finditer(m):
         o = cm.end() - 1
         if o not in df.braces:
@@ -1329,7 +1365,7 @@ class Checker(object):
         rx = re.compile(r'\b(?:' + '|'.join(re.escape(n) for n in set(names)) + r')\b')
         for other in self.files:
             if ASYNC_PROVIDER.search(other.masked) and rx.search(other.masked if other is not df else
-                                                                 re.sub(r'\bclass\s+\w+', ' ', other.masked)):
+                                                                 re.sub(r'\bclass\s+(?:const\s+)?\w+', ' ', other.masked)):
                 return 'low', ('; it feeds a FutureProvider/AsyncNotifier (%s), so callers get AsyncValue.error: '
                                'check the view maps it to user-safe text (ERR-008)' % other.rel)
         return None, ''

@@ -389,6 +389,66 @@ def parse_method(header):
     return ret, name, False
 
 
+PRIMARY_HEAD = re.compile(r'\b(?:class|enum|extension\s+type)\s+(const\s+)?[A-Za-z_]\w*')
+TYPE_PARAMS_OPEN, PARAMS_OPEN = re.compile(r'\s*<'), re.compile(r'\s*(?:\.\s*\w+\s*)?\(')
+
+
+def primary_params(masked, i):
+    """(start, open, end) of the primary constructor of the class whose name ends at i, or None."""
+    g = TYPE_PARAMS_OPEN.match(masked, i)
+    if g:
+        depth, i = 1, g.end()
+        while depth and i < len(masked) and masked[i] not in '{;':
+            depth += {'<': 1, '>': -1}.get(masked[i], 0)
+            i += 1
+    p = PARAMS_OPEN.match(masked, i)
+    if not p:
+        return None
+    depth, k = 1, p.end()
+    while depth and k < len(masked):
+        depth += 1 if masked[k] in '([{' else -1 if masked[k] in ')]}' else 0
+        k += 1
+    return None if depth else (i, p.end() - 1, k)
+
+
+def plain_headers(masked):
+    """`masked` at the same length, with Dart primary constructors blanked: `class const A<T>({final int x}) extends B {`
+    reads as `class       A<T>                extends B {`, so the `{` of the parameters isn't taken for the class body."""
+    out, last = [], 0
+    for h in PRIMARY_HEAD.finditer(masked):
+        params = primary_params(masked, h.end())
+        for a, b in ([h.span(1)] if h.group(1) else []) + ([(params[0], params[2])] if params else []):
+            if a >= last:
+                out += [masked[last:a], re.sub(r'[^\n]', ' ', masked[a:b])]
+                last = b
+    return ''.join(out) + masked[last:]
+
+
+def header_fields(header):
+    """[(offset, 'final'|'var', type, name, required, default)] of the fields that the primary constructor in a masked
+    class header declares: `class const A({required final int x})`."""
+    h = PRIMARY_HEAD.search(header)
+    params = primary_params(header, h.end()) if h else None
+    if not params:
+        return []
+    out, depth, start = [], 0, params[1] + 1
+    for i in range(params[1] + 1, params[2]):
+        c = header[i]
+        if depth == 0 and c in '{[':            # the group of named or optional parameters
+            start = i + 1
+        elif c in '([{<':
+            depth += 1
+        elif depth and (c in ')]}' or c == '>' and header[i - 1] != '='):
+            depth -= 1
+        elif depth == 0 and c in ',)}]':
+            f = re.match(r'\s*(?:@\w+(?:\s*\([^()]*\))?\s*)*(required\s+)?(?:covariant\s+)?(final|var)\s+(.*?)\s*'
+                         r'(?<![\w$])([A-Za-z_$][\w$]*)\s*(?:=\s*(.*?))?\s*$', header[start:i], re.S)
+            if f:
+                out.append((start + f.start(2), f.group(2), ' '.join(f.group(3).split()), f.group(4), bool(f.group(1)), f.group(5)))
+            start = i + 1
+    return out
+
+
 _CLASS_HDR_RE = re.compile(
     r'(?:^|\s)((?:(?:abstract|sealed|base|final|interface|mixin)\s+)*)(class|mixin|enum|extension(?:\s+type)?)\b'
     r'(?:\s+(?:const\s+)?([A-Za-z_$][\w$]*))?')
@@ -465,6 +525,11 @@ def scan_structure(s):
                         ci['raw_header'] = header
                         ci['start'] = f['start']
                         ci['body_start'] = pos + 1
+                        # the fields of a primary constructor belong to the class, like those in its body
+                        for at, kw, typ, fname, _req, default in header_fields(header):
+                            st.members.append((ci, '%s %s %s' % (kw, typ, fname) if kw == 'final' or not typ else '%s %s' % (typ, fname),
+                                               f['start'] + at, '=' if default else ';'))
+                            ci.setdefault('fields_start', f['start'] + at)
                         ci['body_end'] = len(s)
                         st.classes.append(ci)
                         frames.append({'kind': 'class', 'cls': ci, 'paren': 0, 'start': pos + 1,
@@ -568,7 +633,7 @@ def parse_path_deps(path):
 # Files, imports and classification
 # --------------------------------------------------------------------------
 class DartFile:
-    __slots__ = ('rel', 'segs', 'base', 'stem', 'raw', 'lines', 'code', 'skel', 'line_starts',
+    __slots__ = ('rel', 'segs', 'base', 'stem', 'raw', 'lines', 'code', 'skel', 'heads', 'line_starts',
                  'imports', 'parts', 'part_of', 'layer', 'role', 'feature', 'struct', 'is_core_area',
                  'ignore_file', 'ignore_lines', 'widget_ranges', 'other_class_ranges', 'prim', 'toks',
                  'role_from_content', 'logic_ranges')
@@ -847,8 +912,8 @@ def classify(f, g=None):
     ui_ok = eff not in ('domain', 'data')          # name/folder-based UI roles
     ui_ok_content = layer not in ('domain', 'data')  # content beats the weak layer-first data folders
     data_ok = layer not in ('domain', 'presentation')
-    has_abstract_repo = bool(_ABSTRACT_REPO_RE.search(f.skel))
-    concrete_repo = _CONCRETE_REPO_RE.findall(f.skel)
+    has_abstract_repo = bool(_ABSTRACT_REPO_RE.search(f.heads))
+    concrete_repo = _CONCRETE_REPO_RE.findall(f.heads)
     classes = [c for c in st.classes if c['name'] and c['kind'] in ('class', 'mixin')]
     widget_classes = [c for c in classes if is_widget_class(c) or is_state_class(c)]
     only_widgets = bool(classes) and len(widget_classes) == len(classes)
@@ -870,12 +935,12 @@ def classify(f, g=None):
     elif stem.endswith(('_usecase', '_use_case', '_usecases', '_use_cases')) or \
             sset & {'usecases', 'use_cases', 'usecase', 'use_case', 'interactors', 'application'}:
         role = 'usecase'
-    elif repo_named or _REPO_IMPL_CONTENT_RE.search(f.skel):
+    elif repo_named or _REPO_IMPL_CONTENT_RE.search(f.heads):
         if layer == 'domain':
             role = 'repository-contract'
         elif has_abstract_repo and not concrete_repo:
             role = 'repository-contract'
-        elif not concrete_repo and not _REPO_IMPL_CONTENT_RE.search(f.skel):
+        elif not concrete_repo and not _REPO_IMPL_CONTENT_RE.search(f.heads):
             role = 'other' if logic_names or only_widgets else 'repository-impl'
             if logic_names and ui_ok_content:
                 role, from_content = 'logic', True
@@ -926,7 +991,7 @@ def classify(f, g=None):
         if layer is None and not weak_data:
             layer = 'presentation'
     elif ui_ok_content and re.search(r'@[Rr]iverpod\b[^;{}]*?\bclass\s|\bclass\s+\w+Notifier\s+extends\s+_\$|'
-                                     r'\bclass\s+\w+\s+extends\s+(?:Cubit\s*<|Bloc\s*<|GetxController\b)', f.skel):
+                                     r'\bclass\s+\w+\s+extends\s+(?:Cubit\s*<|Bloc\s*<|GetxController\b)', f.heads):
         role, from_content = 'logic', True
     else:
         role = 'other'
@@ -1032,6 +1097,7 @@ def load_files(root, package):
             for mm in re.finditer('\n', raw):
                 f.line_starts.append(mm.end())
             f.code, f.skel = lex(raw)
+            f.heads = plain_headers(f.skel)
             parse_imports(f, package)
             f.struct = None
             f.prim = None
@@ -1068,7 +1134,7 @@ def struct_of(f):
         f.struct = scan_structure(f.skel)
         f.widget_ranges, f.other_class_ranges = [], []
         for c in f.struct.classes:
-            rng = (c['body_start'], c['body_end'])
+            rng = (c.get('fields_start', c['body_start']), c['body_end'])
             if is_widget_class(c) or is_state_class(c):
                 f.widget_ranges.append(rng)
             else:
@@ -1262,16 +1328,16 @@ def detect_profile(files, deps, override, path_pkgs=()):
             counts['notifier_dir_files'] += 1
         if s & {'view_model', 'view_models', 'viewmodel', 'viewmodels'}:
             counts['vm_dir_files'] += 1
-        counts['gen_notifiers'] += len(_GEN_NOTIFIER_RE.findall(f.skel))
-        counts['vm_classes'] += len(_VM_CLASS_RE.findall(f.skel))
+        counts['gen_notifiers'] += len(_GEN_NOTIFIER_RE.findall(f.heads))
+        counts['vm_classes'] += len(_VM_CLASS_RE.findall(f.heads))
         if f.stem.endswith(('_bloc', '_cubit')):
             counts['bloc_files'] += 1
-        counts['bloc_classes'] += len(_BLOC_CLASS_RE.findall(f.skel))
+        counts['bloc_classes'] += len(_BLOC_CLASS_RE.findall(f.heads))
         if f.layer == 'domain':
             counts['domain_files'] += 1
         counts['getx_ctrls'] += len(_GETX_CTRL_RE.findall(f.skel))
         if s & {'controller', 'controllers'}:
-            for name, base in _CTRL_CLASS_RE.findall(f.skel):
+            for name, base in _CTRL_CLASS_RE.findall(f.heads):
                 if base not in _FLUTTER_CTRLS:
                     counts['mvc_ctrls'] += 1
         if s & {'model', 'models'}:
@@ -1282,7 +1348,7 @@ def detect_profile(files, deps, override, path_pkgs=()):
         counts['stateful'] += len(_STATEFUL_RE.findall(f.skel))
         counts['setstate'] += len(_SETSTATE_RE.findall(f.skel))
         if f.role in ('repository-contract', 'repository-impl', 'repository') or \
-                re.search(r'\bclass\s+\w*Repository\w*\b', f.skel):
+                re.search(r'\bclass\s+\w*Repository\w*\b', f.heads):
             counts['repos'] += 1
         for imp in f.imports:
             if imp['pkg'] and imp['pkg'].endswith('_repository'):
@@ -1572,7 +1638,7 @@ def logic_class_ranges(f):
     """Bodies of the non-widget classes and mixins of a file (where logic lives)."""
     if f.logic_ranges is None:
         st = struct_of(f)
-        f.logic_ranges = [(c['body_start'], c['body_end']) for c in st.classes
+        f.logic_ranges = [(c.get('fields_start', c['body_start']), c['body_end']) for c in st.classes
                           if c['kind'] in ('class', 'mixin') and not is_widget_class(c) and not is_state_class(c)]
     return f.logic_ranges
 
@@ -1809,7 +1875,7 @@ def rules_imports(ctx):
                     ctx.hit('ARCH-012', f, ln, ev)
             # ---- repository -> repository (A3/A7/C4)
             if f.role in ALL_REPO_ROLES and t and t.role in ALL_REPO_ROLES and t.rel != f.rel and \
-                    imp['kind'] == 'import' and re.search(r'\bclass\s+\w*Repo(?:sitory)?\w*\b', f.skel):
+                    imp['kind'] == 'import' and re.search(r'\bclass\s+\w*Repo(?:sitory)?\w*\b', f.heads):
                 names = {n for n in primary_symbols(t) & tokens(f)
                          if re.search(r'Repo(?:sitory)?\w*$', n) or n.endswith('Provider')}
                 names = {n for n in names if not n.endswith('Provider') or _PROVIDER_REPO_RE.search(n)}

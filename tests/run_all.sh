@@ -12,6 +12,10 @@ echo
 echo "== install.sh"
 bash "$ROOT/tests/test_install.sh" || fail=1
 
+echo
+echo "== primary constructors: every checker, both ways to write a class"
+python3 -I "$ROOT/tests/test_primary_constructors.py" || fail=1
+
 for t in "$ROOT"/skills/*/tests/run.sh; do
   [ -f "$t" ] || continue
   echo

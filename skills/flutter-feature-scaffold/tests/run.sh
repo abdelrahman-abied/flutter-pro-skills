@@ -248,6 +248,12 @@ out=$(sc "$d" orders --profile mvvm --write 2>&1)
 echo "$out" | grep -q 'reusing existing Result: lib/core/result.dart' && [ ! -e "$d/lib/utils/result.dart" ] &&
   grep -q "^import '\.\./core/result.dart';" "$d/lib/utils/command.dart"
 check "mvvm reuses the project's Compass-shaped Result" $? "$out"
+d=$(fresh lf_app conv-primary)
+printf 'sealed class const Result<T>() {\n  const factory Result.ok(T value) = Ok<T>;\n  const factory Result.error(Exception error) = Error<T>;\n}\n\nfinal class const Ok<T>(final T value) extends Result<T>;\n\nfinal class const Error<T>(final Exception error) extends Result<T>;\n' > "$d/lib/core/result.dart"
+printf 'sealed class const Failure() implements Exception;\n' > "$d/lib/core/app_failure.dart"
+out=$(sc "$d" orders --profile mvvm 2>&1)
+echo "$out" | grep -q 'reusing existing Result: lib/core/result.dart' && echo "$out" | grep -q 'already declares a Failure type in lib/core/app_failure.dart'
+check "a Result and a Failure written with primary constructors are found too" $? "$out"
 d=$(fresh ff_app conv-entity)
 sc "$d" orders --profile mvn --entity Movie --write >/dev/null 2>&1
 grep -q '^class MovieEntity {' "$d/lib/features/orders/domain/entities/movie_entity.dart" 2>/dev/null

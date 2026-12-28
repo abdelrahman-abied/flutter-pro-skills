@@ -302,10 +302,10 @@ HEURISTICS = [
      re.compile(r'\b(?:const|final|static|var)\s+(?:[\w<>?,\s]+\s)?(?:k|m|str|int|bool|lst|arr)[A-Z]\w*\s*='), None),
     ('i-prefixed-interface', 'low',
      "I-prefixed type (IFoo) — every Dart class is an interface; name it for its role.",
-     re.compile(r'\b(?:abstract\s+(?:interface\s+)?)?class\s+I[A-Z][a-z]\w*'), None),
+     re.compile(r'\b(?:abstract\s+(?:interface\s+)?)?class\s+(?:const\s+)?I[A-Z][a-z]\w*'), None),
     ('noise-word-type', 'low',
      "Noise-word type name (Manager/Helper/Util/Utils/Info/Data) — prefer a precise role name; static-only Utils classes violate avoid_classes_with_only_static_members. (`*Impl` is deliberately not flagged: Clean Architecture/MVN prescribe it.)",
-     re.compile(r'\b(?:class|mixin|extension|enum)\s+\w*(?:Manager|Helper|Helpers|Utils?|Info|Data)\b'), None),
+     re.compile(r'\b(?:class|mixin|extension|enum)\s+(?:const\s+)?\w*(?:Manager|Helper|Helpers|Utils?|Info|Data)\b'), None),
     ('negative-boolean', 'low',
      "Negatively named boolean — Effective Dart: PREFER the positive name (isEnabled over isDisabled).",
      re.compile(r'\bbool\??\s+(?:_?(?:is|has|should|can)?(?:Not|Dis|Un|No)[A-Z]\w*|_?(?:isHidden|isDisabled|isInvisible|hidden|disabled|notVisible))\b'), None),
@@ -721,6 +721,41 @@ def cmd_summary(secdir, scope, ci, fail_on, rc, mode=''):
 
 # ---- code-structure helpers for the heuristics ----------------------------------
 STRING_LIT = re.compile(r"""'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*\"""")
+PRIMARY_HEAD = re.compile(r'\b(?:class|enum|extension\s+type)\s+(const\s+)?[A-Za-z_]\w*')
+TYPE_PARAMS_OPEN, PARAMS_OPEN = re.compile(r'\s*<'), re.compile(r'\s*(?:\.\s*\w+\s*)?\(')
+
+
+def primary_params(masked, i):
+    """(start, open, end) of the primary constructor of the class whose name ends at i, or None."""
+    g = TYPE_PARAMS_OPEN.match(masked, i)
+    if g:
+        depth, i = 1, g.end()
+        while depth and i < len(masked) and masked[i] not in '{;':
+            depth += {'<': 1, '>': -1}.get(masked[i], 0)
+            i += 1
+    p = PARAMS_OPEN.match(masked, i)
+    if not p:
+        return None
+    depth, k = 1, p.end()
+    while depth and k < len(masked):
+        depth += 1 if masked[k] in '([{' else -1 if masked[k] in ')]}' else 0
+        k += 1
+    return None if depth else (i, p.end() - 1, k)
+
+
+def plain_headers(masked):
+    """`masked` at the same length, with Dart primary constructors blanked: `class const A<T>({final int x}) extends B {`
+    reads as `class       A<T>                extends B {`, so the `{` of the parameters isn't taken for the class body."""
+    out, last = [], 0
+    for h in PRIMARY_HEAD.finditer(masked):
+        params = primary_params(masked, h.end())
+        for a, b in ([h.span(1)] if h.group(1) else []) + ([(params[0], params[2])] if params else []):
+            if a >= last:
+                out += [masked[last:a], re.sub(r'[^\n]', ' ', masked[a:b])]
+                last = b
+    return ''.join(out) + masked[last:]
+
+
 BUILD_HDR = re.compile(r'\bWidget\s+build\s*\(\s*BuildContext\s+\w+[^)]*\)\s*(?:async\s*)?(\{|=>)')
 CLASS_HDR = re.compile(r'\b(?:class|mixin|extension(?:\s+type)?)\s+(\w+)[^{;]*\{')
 OVERRIDE_CHECKED = ('get-prefixed-method', 'async-suffix', 'on-named-method', 'widget-helper-method')
@@ -772,7 +807,7 @@ def build_ranges(masked):
 
 
 def class_ranges(masked):
-    return [(m.group(1), m.end() - 1, block_end(masked, m.end() - 1)) for m in CLASS_HDR.finditer(masked)]
+    return [(m.group(1), m.end() - 1, block_end(masked, m.end() - 1)) for m in CLASS_HDR.finditer(plain_headers(masked))]
 
 
 def inside(ranges, off):
@@ -846,7 +881,7 @@ TOP_DECL = re.compile(r'^(?:(?:abstract|final|sealed|base|interface|mixin)\s+)*(
 
 
 def top_level_names(code):
-    return [next(g for g in m.groups() if g) for m in TOP_DECL.finditer(code)]
+    return [next(g for g in m.groups() if g) for m in TOP_DECL.finditer(plain_headers(code))]
 
 
 def future_in_build_hits(masked, builds):

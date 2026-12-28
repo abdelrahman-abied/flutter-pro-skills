@@ -298,7 +298,7 @@ WIDGET_RE = re.compile(r'\bextends\s+(StatelessWidget|StatefulWidget|ConsumerWid
 LOGIC_RE = re.compile(r'\bextends\s+(_\$\w+|Bloc\s*<|Cubit\s*<|ChangeNotifier\b|GetxController\b|StateNotifier\s*<|AsyncNotifier\s*<|Notifier\s*<)|\bwith\s+ChangeNotifier\b')
 REPO_DIRS = {'repositories', 'repository', 'repositories_impl', 'repository_impl', 'repos'}
 REPO_SUFFIXES = ('_repository', '_repository_impl', '_repo_impl', '_repo')
-REPO_IMPL_RE = re.compile(r'\bclass\s+\w+Repo(?:sitory)?Impl\b|\bimplements\s+(?:[\w<>,\s]*,\s*)?\w+Repository\b')
+REPO_IMPL_RE = re.compile(r'\bclass\s+(?:const\s+)?\w+Repo(?:sitory)?Impl\b|\bimplements\s+(?:[\w<>,\s]*,\s*)?\w+Repository\b')
 DI_NAME_RE = re.compile(r'(Factory|Module|Locator|Injector|ServiceLocator)$')
 
 
@@ -330,7 +330,7 @@ def fallback_role(rel, text):
     if sset & {'usecases', 'use_cases', 'usecase', 'use_case'} or stem.endswith(('_usecase', '_use_case')):
         role = 'usecase'
     elif sset & REPO_DIRS or stem.endswith(REPO_SUFFIXES) or REPO_IMPL_RE.search(masked):
-        abstract = re.search(r'\b(abstract|interface|sealed)\s+(\w+\s+)*class\s+\w*Repo(sitory)?\b', masked)
+        abstract = re.search(r'\b(abstract|interface|sealed)\s+(\w+\s+)*class\s+(?:const\s+)?\w*Repo(sitory)?\b', masked)
         concrete = [c for c in classes if not c['abstract']]
         if REPO_IMPL_RE.search(masked) or any(re.search(r'\b(implements|extends)\s+\w*Repo', c['header']) for c in concrete):
             role = 'repository-impl'
@@ -385,7 +385,7 @@ def fallback_profile(root, deps, lib_files, texts):
     for rel in lib_files:
         dirs.update(s.lower() for s in rel.split('/')[1:-1])
     riverpod = bool(deps & {'flutter_riverpod', 'riverpod', 'hooks_riverpod', 'riverpod_annotation'})
-    notifier_classes = sum(len(re.findall(r'class\s+\w+Notifier\s+extends\s+_\$', t)) for t in texts.values())
+    notifier_classes = sum(len(re.findall(r'class\s+\w+Notifier\s*(?:\(\s*\))?\s+extends\s+_\$', t)) for t in texts.values())
     vm = dirs & {'view_model', 'view_models', 'viewmodel', 'viewmodels'}
     if riverpod and ('notifier' in dirs or 'notifiers' in dirs or notifier_classes >= 3) and not vm:
         p = 'mvn'
@@ -412,7 +412,7 @@ def fallback_profile(root, deps, lib_files, texts):
 # `class const Foo(...)` / `class Foo(...)`: Dart 3.13 primary constructors (lichess)
 CLASS_DECL_RE = re.compile(r'^[ \t]*((?:(?:abstract|base|final|interface|sealed|mixin)\s+)*)class\s+(?:const\s+)?([A-Za-z_]\w*)', re.M)
 RIVERPOD_FN_RE = re.compile(r'@[Rr]iverpod\b(?:\([^)]*\))?\s*(?:[\w<>,?\s]+?\s+)?([a-z]\w*)\s*\(\s*(?:\w*Ref)\b')
-RIVERPOD_CLASS_RE = re.compile(r'@[Rr]iverpod\b(?:\([^)]*\))?\s*class\s+([A-Z]\w*)')
+RIVERPOD_CLASS_RE = re.compile(r'@[Rr]iverpod\b(?:\([^)]*\))?\s*class\s+(?:const\s+)?([A-Z]\w*)')
 MANUAL_PROVIDER_RE = re.compile(r'^\s*final\s+([a-z]\w*Provider)\s*=', re.M)
 BRANCH_RE = re.compile(r'\b(if|case|catch|for|while)\b|\?\?|&&|\|\|')
 KEYWORDS = {'if', 'for', 'while', 'switch', 'catch', 'return', 'main', 'build', 'super', 'this', 'assert', 'print'}
@@ -890,7 +890,7 @@ def analyse_test(rel, text, sut_classes, helpers):
 
     # mocks / fakes of the class under test
     if sut_classes:
-        for m in re.finditer(r'\bclass\s+(\w+)\s+extends\s+(Mock|Fake|SmartFake|MockBloc|MockCubit)\b[^{;]*?\bimplements\s+([^{;]+)\{', masked):
+        for m in re.finditer(r'\bclass\s+(?:const\s+)?(\w+)\s*(?:\([^()]*\))?\s+extends\s+(Mock|Fake|SmartFake|MockBloc|MockCubit)\b[^{;]*?\bimplements\s+([^{;]+)\{', masked):
             impls = [x.strip() for x in re.sub(r'<[^<>]*>', '', m.group(3)).split(',')]
             hit = [x for x in impls if x in sut_classes]
             if hit:

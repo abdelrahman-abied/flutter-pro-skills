@@ -188,7 +188,7 @@ def riverpod_naming(root, pubspec_text):
 # Project profile: arch_check (preferred) or a built-in minimal fallback
 # --------------------------------------------------------------------------
 _CLASS_RE = re.compile(r'(?m)^(?:abstract\s+|final\s+|sealed\s+|base\s+|interface\s+|mixin\s+)*'
-                       r'(?:class|mixin|enum)\s+([A-Za-z_]\w*)')
+                       r'(?:class|mixin|enum)\s+(?:const\s+)?([A-Za-z_]\w*)')
 
 
 def walk_lib(root):
@@ -511,8 +511,8 @@ def find_mvvm_utils(root):
     """Locate an existing Compass-shaped Command / Result, if any."""
     found = {}
     for rel, text in walk_lib(root):
-        if 'result' not in found and re.search(r'\bsealed\s+class\s+Result\s*<', text) and \
-                re.search(r'\bclass\s+Ok\s*<', text) and 'Result.ok' in text:
+        if 'result' not in found and re.search(r'\bsealed\s+class\s+(?:const\s+)?Result\s*<', text) and \
+                re.search(r'\bclass\s+(?:const\s+)?Ok\s*<', text) and 'Result.ok' in text:
             found['result'] = rel
         if 'command' not in found and re.search(r'\bclass\s+Command0\s*<', text):
             found['command'] = rel
@@ -822,9 +822,9 @@ def sort_leading_package_imports(text):
 def outline(text, modern):
     decl = []
     for m in re.finditer(r'(?m)^(?:@[Rr]iverpod(?:\([^)]*\))?\s*\n)?(?:abstract\s+|final\s+|sealed\s+|base\s+|interface\s+)*'
-                         r'(class|enum|mixin|typedef)\s+(\w+)', text):
+                         r'(class|enum|mixin|typedef)\s+(?:const\s+)?(\w+)', text):
         decl.append(m.group(2))
-    for m in re.finditer(r'(?m)^@[Rr]iverpod(?:\([^)]*\))?\s*\nclass\s+(\w+)', text):
+    for m in re.finditer(r'(?m)^@[Rr]iverpod(?:\([^)]*\))?\s*\nclass\s+(?:const\s+)?(\w+)', text):
         decl.append('-> ' + provider_name(m.group(1), modern))
     for m in re.finditer(r'(?m)^@[Rr]iverpod(?:\([^)]*\))?\s*\n[\w<>?, ]+?\s+(\w+)\(', text):
         decl.append('-> ' + m.group(1) + 'Provider')
@@ -899,7 +899,7 @@ def security_notes(root, plan, deps):
             continue
         if re.search(r'\bDio\s*\(|\bBaseOptions\s*\(|\bextends\s+GetConnect\b|\bhttp\.Client\s*\(', text):
             clients.append(rel)
-        if re.search(r'(?m)^(?:sealed\s+|abstract\s+|base\s+)*class\s+Failure\b', text):
+        if re.search(r'(?m)^(?:sealed\s+|abstract\s+|base\s+)*class\s+(?:const\s+)?Failure\b', text):
             failures.append(rel)
     shared = {e['key']: e['path'] for e in plan.files if e.get('shared')}
     if clients:

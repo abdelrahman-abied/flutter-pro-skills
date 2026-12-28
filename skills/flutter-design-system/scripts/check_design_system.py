@@ -371,6 +371,53 @@ class DartFile(object):
         return None
 
 
+PRIMARY_HEAD = re.compile(r'\b(?:class|enum|extension\s+type)\s+(const\s+)?[A-Za-z_]\w*')
+TYPE_PARAMS_OPEN, PARAMS_OPEN = re.compile(r'\s*<'), re.compile(r'\s*(?:\.\s*\w+\s*)?\(')
+
+
+def primary_params(masked, i):
+    """(start, open, end) of the primary constructor of the class whose name ends at i, or None."""
+    g = TYPE_PARAMS_OPEN.match(masked, i)
+    if g:
+        depth, i = 1, g.end()
+        while depth and i < len(masked) and masked[i] not in '{;':
+            depth += {'<': 1, '>': -1}.get(masked[i], 0)
+            i += 1
+    p = PARAMS_OPEN.match(masked, i)
+    if not p:
+        return None
+    depth, k = 1, p.end()
+    while depth and k < len(masked):
+        depth += 1 if masked[k] in '([{' else -1 if masked[k] in ')]}' else 0
+        k += 1
+    return None if depth else (i, p.end() - 1, k)
+
+
+def header_fields(header):
+    """[(offset, 'final'|'var', type, name, required, default)] of the fields that the primary constructor in a masked
+    class header declares: `class const A({required final int x})`."""
+    h = PRIMARY_HEAD.search(header)
+    params = primary_params(header, h.end()) if h else None
+    if not params:
+        return []
+    out, depth, start = [], 0, params[1] + 1
+    for i in range(params[1] + 1, params[2]):
+        c = header[i]
+        if depth == 0 and c in '{[':            # the group of named or optional parameters
+            start = i + 1
+        elif c in '([{<':
+            depth += 1
+        elif depth and (c in ')]}' or c == '>' and header[i - 1] != '='):
+            depth -= 1
+        elif depth == 0 and c in ',)}]':
+            f = re.match(r'\s*(?:@\w+(?:\s*\([^()]*\))?\s*)*(required\s+)?(?:covariant\s+)?(final|var)\s+(.*?)\s*'
+                         r'(?<![\w$])([A-Za-z_$][\w$]*)\s*(?:=\s*(.*?))?\s*$', header[start:i], re.S)
+            if f:
+                out.append((start + f.start(2), f.group(2), ' '.join(f.group(3).split()), f.group(4), bool(f.group(1)), f.group(5)))
+            start = i + 1
+    return out
+
+
 CLASS_RE = re.compile(r'\b(?:(?:abstract|sealed|final|base|interface|mixin)\s+)*(class|mixin|extension)\s+'
                       r'(?:const\s+)?([A-Za-z_]\w*)?(?:[^{;()]|\((?:[^()]|\([^()]*\))*\))*?\{')   # Dart primary constructors too
 FUNC_RE = re.compile(r'(?<![\w.$])([A-Za-z_$][\w$]*)[ \t]*(?:<[^<>(){};]*(?:<[^<>(){};]*>[^<>(){};]*)*>[ \t]*)?\(')
@@ -1568,7 +1615,9 @@ class Checker(object):
                 continue
             if header.lstrip().startswith('extension'):
                 continue
-            for mb in class_members(df, o, c):
+            declared = [{'pos': o - len(header) + 1 + at, 'kind': 'field', 'static': False, 'type': typ, 'name': fname, 'init': default}
+                        for at, _kw, typ, fname, _req, default in header_fields(header)]
+            for mb in declared + class_members(df, o, c):
                 t = (mb.get('type') or '').strip()
                 if mb['kind'] == 'field' and not t and mb.get('init'):
                     im = re.match(r'\s*(?:const\s+)?(Colors\s*\.|Color\s*\(|TextStyle\s*\(|Icons\s*\.)', mb['init'])
