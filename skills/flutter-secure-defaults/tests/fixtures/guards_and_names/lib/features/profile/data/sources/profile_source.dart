@@ -22,6 +22,9 @@ class ProfileSource {
     await redisClient.put('access_token', accessToken); // expect: SEC-001
     final client = await Hive.openBox<String>('client');
     await client.put('access_token', accessToken); // expect: SEC-001
+    await settings.put(SettingKeys.apiKey, accessToken); // expect: SEC-001
+    await settings.put('$uid/access_token', accessToken); // expect: SEC-001
+    await preferencesService.put('user/token', accessToken); // expect: SEC-001
     if (dio.isReady) await tokens.put('access_token', accessToken); // expect: SEC-001
   }
 }

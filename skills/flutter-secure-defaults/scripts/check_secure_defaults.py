@@ -252,7 +252,7 @@ class SourceFile(object):
             self.pairs.update(self.braces)
             self.brace_opens = sorted(k for k, v in self.braces.items() if self.masked[k] == '{')
             self.string_starts = [s[0] for s in self.strings]
-            self.guards = None                  # filled by debug_guarded
+            self.guards = self.boxes = None     # filled by debug_guarded and is_box
 
     def line_of(self, pos):
         return bisect.bisect_right(self.line_starts, pos)
@@ -538,16 +538,20 @@ def mask_text(text, extra=()):
 # Which conditions hold only outside release builds. Names are compared word by word (`login` isn't `log`,
 # `isProductLoaded` isn't `isProd`), and never inside a string: `remoteConfig.getBool('enableLogging')` can be
 # switched on in production.
-DEBUG_WORDS = {'debug', 'debugging', 'dev', 'development'}
-LOG_WORDS = {'log', 'logs', 'logger', 'logging'}
+DEBUG_WORDS = {'debug', 'debugging', 'debuggable', 'dev', 'develop', 'development'}
+LOG_WORDS = {'log', 'logs', 'logger', 'logging', 'logcat'}
+# What a log flag may also say. `enableAuditLog` and `settings.showChangeLog` are features of the app.
+LOG_FILLER = LOG_WORDS | {'enable', 'enabled', 'disable', 'disabled', 'show', 'hide', 'is', 'use', 'should', 'no', 'all',
+                          'verbose', 'level', 'console', 'http', 'https', 'dio', 'network', 'api', 'request', 'requests',
+                          'response', 'responses', 'body', 'bodies', 'headers', 'interceptor', 'on', 'off'}
 RELEASE_WORDS = {'prod', 'production', 'release', 'prd'}
 DEBUG_FLAG_TAIL = LOG_WORDS | {'mode', 'enabled', 'build'}
 RELEASE_FILLER = RELEASE_WORDS | {'is', 'in', 'on', 'app', 'running', 'mode', 'build', 'env', 'environment', 'flavor',
-                                  'flavour', 'version', 'config', 'enabled'}
+                                  'flavour', 'version', 'config', 'enabled', 'server', 'backend', 'api', 'host'}
 CONFIG_WORDS = {'env', 'environment', 'config', 'configuration'}
 OFF_WORDS = {'disable', 'disabled', 'hide', 'hidden', 'mute', 'muted', 'silent', 'none', 'off', 'not', 'no', 'non'}
 DEV_VALUES = {'dev', 'develop', 'development', 'debug', 'local', 'staging', 'stage', 'stg', 'qa', 'uat', 'sit', 'test',
-              'testing', 'mock', 'sandbox', 'preprod', 'preproduction'}
+              'testing', 'mock', 'sandbox', 'preprod', 'preproduction', 'nonprod', 'nonproduction'}
 PROD_VALUES = RELEASE_WORDS | {'live', 'store'}
 VALUE_ACCESSORS = {'name', 'value', 'index', 'toLowerCase', 'toUpperCase', 'trim', 'toString'}
 FLAVOR_NAME = re.compile(r'\b\w*(?:[fF]lavor|FLAVOR|[eE]nv|ENV|[eE]nvironment|ENVIRONMENT)\b')
@@ -637,14 +641,17 @@ def flag_holds(span, value):
             votes.add(not on)
         elif name == 'kProfileMode' or \
                 w & DEBUG_WORDS and (in_config or words[0] in ('is', 'in') or words[-1] in DEBUG_FLAG_TAIL) or \
-                w & LOG_WORDS and (in_config or w & {'enable', 'enabled', 'show'}):
+                w & LOG_WORDS and w <= LOG_FILLER and (in_config or w & {'enable', 'enabled', 'show'}):
             votes.add(on)
+        if 'remote' in w:
+            return False                        # remote config can switch it on in production
         in_config = in_config or bool(w & CONFIG_WORDS)
     return votes == {True}
 
 
 OR_OP, AND_OP, COMMA = re.compile(r'\|\|'), re.compile(r'&&'), re.compile(r',')
 EQ_OP, NULL_OP = re.compile(r'(?<![<>=!])[=!]=(?!=)'), re.compile(r'\?\?(?!=)')
+OTHER_OP = re.compile(r'[|^]|(?<!\.\.\.)\?(?![.?\[])')
 CASE_WORD, WHEN_WORD = re.compile(r'(?<![\w$])case(?![\w$])'), re.compile(r'(?<![\w$])when(?![\w$])')
 
 
@@ -670,7 +677,7 @@ def implies_debug(span, value=True, level=0):
             break
     case = s.top(CASE_WORD)
     if case:
-        return case_implies_debug(s.cut(0, case[0].start()), [s.cut(case[0].end())], value, level + 1)
+        return case_implies_debug(s.cut(0, case[0].start()), s.cut(case[0].end()), value, level + 1)
     for op, one_is_enough in ((OR_OP, not value), (AND_OP, value)):
         parts = s.split(op)
         if len(parts) > 1:
@@ -692,9 +699,14 @@ def implies_debug(span, value=True, level=0):
         return flag_holds(left, same != bool(words & OFF_WORDS)) and bool(words & (OFF_WORDS | DEV_VALUES))
     fallback = s.top(NULL_OP)
     if fallback:
-        if implies_debug(s.cut(fallback[0].end()), value, level + 1):
+        default = s.cut(fallback[0].end())
+        if default.masked == ('true' if value else 'false'):
+            return False                        # `config?.isProd ?? false` is also false while config is null
+        if implies_debug(default, value, level + 1):
             return True
         s = s.cut(0, fallback[0].start())       # `config?.isDebug ?? false`
+    if s.top(OTHER_OP):
+        return False                            # `kDebugMode | verbose`, `x ? kDebugMode : true`
     if PRODUCT_DEFINE.search(s.code):
         return not value
     known = re.match(r'^(?:const\s+)?(?:<[^<>]*>\s*)?([\[{])', s.masked)
@@ -708,31 +720,28 @@ def implies_debug(span, value=True, level=0):
     return flag_holds(s, value)
 
 
-def case_implies_debug(subject, patterns, value=True, level=0):
-    """The same for `subject case pattern when guard`, for a `case` label and for the arm of a switch expression.
-    `patterns` holds every label that leads here: `case Flavor.prod: case Flavor.dev:` runs in production too."""
-    for pattern in patterns:
-        when = pattern.top(WHEN_WORD)
-        if when and value and implies_debug(pattern.cut(when[0].end()), True, level + 1):
-            continue
-        if when and not value:
-            return False
-        alts = (pattern.cut(0, when[0].start()) if when else pattern).split(OR_OP)
-        texts = {a.masked for a in alts}
-        if texts in ({'true'}, {'false'}):
-            if not implies_debug(subject, value == (texts == {'true'}), level + 1):
-                return False
-        elif not FLAVOR_NAME.search(subject.code + ' ' + pattern.code) or \
-                any(value_kind(a) != ('dev' if value else 'prod') for a in alts):
-            return False
-    return bool(patterns)
+def case_implies_debug(subject, pattern, value=True, level=0):
+    """The same for `subject case pattern when guard`, for a `case` label and for the arm of a switch expression."""
+    when = pattern.top(WHEN_WORD)
+    if when and not value:
+        return False
+    if when and implies_debug(pattern.cut(when[0].end()), True, level + 1):
+        return True
+    alts = (pattern.cut(0, when[0].start()) if when else pattern).split(OR_OP)
+    texts = {a.masked for a in alts}
+    if texts in ({'true'}, {'false'}):
+        return implies_debug(subject, value == (texts == {'true'}), level + 1)
+    return bool(FLAVOR_NAME.search(subject.code + ' ' + pattern.code)) and \
+        all(value_kind(a) == ('dev' if value else 'prod') for a in alts)
 
 
 GENERIC_ARGS = re.compile(r'<[\w\s,.?<>\[\]]{0,300}>(?=\s*[({.\[])')
-GUARD_TOKEN = re.compile(r'[(\[{;,<?:]|=>|(?<![\w$])(?:if|else|while|case|default)(?![\w$])')
+GUARD_TOKEN = re.compile(r'\.\.\.\??|\??\.\.|[(\[{;,<?:]|=>|(?<![\w$])(?:if|else|while|case|default)(?![\w$])')
 TERNARY_CONDITION = re.compile(r'=>|(?<![=!<>])=(?![=>])|\breturn\b|\byield\b|^\s*\w+\s*:(?!:)')
 NULLABLE_TYPE = re.compile(r'(?:\b[A-Z_]\w*|\b(?:int|double|num|bool|dynamic|void)|[>)\]])$')
-STATEMENT_GOES_ON = re.compile(r'\s*(?:(?:else|catch|finally|on|as|is)\b|[^\s\w@$([{])')
+VALUE_BRACE = re.compile(r'(?:[(\[,=>?:&|]|\.\.\.|\b(?:return|const|yield|await|in))$')     # `= {`, `const {`: a set or a map
+STATEMENT_GOES_ON = re.compile(r'\s*(?:(?:else|catch|finally|as|is)\b|on\s+\w|[^\s\w@$([{<\'"!~+-])')
+NEXT_MEMBER = re.compile(r'\s*(?!(?:as|is)\b)[A-Za-z_@]')    # after the body of a constructor, but not after a value
 ELSE_NEXT, SPACES = re.compile(r'\s*else\b'), re.compile(r'\s*')
 EXIT = r'(?:return|throw|rethrow|continue|break)\b'
 EXIT_STATEMENT = re.compile(r'\s*' + EXIT)
@@ -740,15 +749,16 @@ EXIT_BLOCK = re.compile(r'(?:^|[;{}])\s*' + EXIT + r'[^;{}]*;\s*$')
 
 
 class Condition(object):
-    """An `if`, `while` or ternary the current position depends on, linked to the ones around it."""
-    __slots__ = ('kind', 'value', 'span', 'body', 'parent', 'guarded')
+    """An `if`, `while` or ternary the current position depends on, linked to the ones around it. `first`: it starts
+    its statement, so no loop or label comes before it."""
+    __slots__ = ('kind', 'value', 'span', 'body', 'parent', 'first', 'guarded')
 
-    def __init__(self, kind, value, span, body, parent):
+    def __init__(self, kind, value, span, body, parent, first=False):
         self.kind, self.value, self.span, self.body, self.parent = kind, value, span, body, parent
-        self.guarded = bool(parent and parent.guarded) or implies_debug(span, value)
+        self.first, self.guarded = first, bool(parent and parent.guarded) or implies_debug(span, value)
 
     def flipped(self, body):
-        return Condition(self.kind, False, self.span, body, self.parent)
+        return Condition(self.kind, False, self.span, body, self.parent, self.first)
 
 
 class Guards(object):
@@ -801,44 +811,50 @@ class Guards(object):
     def span(self, a, b):
         return Span(self.sf.code[a:b], self.sf.masked[a:b])
 
-    def switch_subject(self, o):
-        m = self.sf.masked
-        k = o - 1
+    def text_before(self, o):
+        """Up to 40 characters that end at the last one before o that isn't a space or in a comment, and its position."""
+        m, k = self.sf.masked, o - 1
         while k >= 0 and m[k].isspace():
             k -= 1
+        return m[max(0, k - 39):k + 1], k
+
+    def switch_subject(self, o):
+        m, (_before, k) = self.sf.masked, self.text_before(o)
         p = self.sf.pairs.get(k) if o >= 0 and m[o] == '{' and k >= 0 and m[k] == ')' else None
         return self.span(p + 1, k) if p is not None and re.search(r'\bswitch\s*$', m[max(0, p - 12):p]) else None
 
     def opens_value(self, o):
         """True if the `{` at o belongs to the expression before it (a set, a map, a closure, a switch); false if it
         opens the body of a constructor whose initializers end there."""
-        m = self.sf.masked
-        before = m[max(0, o - 40):o].rstrip()
-        k = max(0, o - 40) + len(before) - 1
+        m, (before, k) = self.sf.masked, self.text_before(o)
         if before.endswith(')') and self.sf.pairs.get(k) is not None:
             p = self.sf.pairs[k]
             return bool(re.search(r'(?:\bswitch|[^\w$>\s]|\breturn)\s*$', m[max(0, p - 12):p]))
-        return bool(re.search(r'(?:[(\[,=>?:&|]|\.\.\.|\b(?:return|async|sync)\s*\*?)$', before))
+        return bool(VALUE_BRACE.search(before) or re.search(r'\b(?:async|sync)\s*\*?$', before))
+
+    def is_condition(self, k):
+        """True if the `)` at k closes `(kDebugMode)`, not the record type of a nullable variable."""
+        p = self.sf.pairs.get(k) if self.sf.masked[k] == ')' else None
+        return p is not None and bool(re.match(r'\s*!*\s*(?!(?:int|double|num|bool|dynamic|void)\b)[a-z_]\w*[^,]*$',
+                                               self.sf.masked[p + 1:k]))
 
     def read(self, o):
         """(positions, flags): from each position on, whether the text directly inside the bracket at o is guarded."""
         sf, m = self.sf, self.sf.masked
         end = self.end.get(o, len(m))
         subject = self.switch_subject(o)
-        before = m[max(0, o - 40):o].rstrip() if o > 0 else ''
-        is_block = o < 0 or m[o] == '{' and not subject and \
-            not re.search(r'(?:[(\[,=>?:&|]|\.\.\.|\breturn)$', before)
+        is_block = o < 0 or m[o] == '{' and not subject and not VALUE_BRACE.search(self.text_before(o)[0])
         starts, flags = [o + 1], [False]
         cond, rest = None, False                # rest: guarded until the block or the `case` ends
-        labels, body_at, arm = [], -1, False    # labels: the `case`s that lead here; arm: past the `=>` of an arm
-        start = i = o + 1
+        body_at, arm = -1, False                # body_at: after the colon of a `case`; arm: past the `=>` of an arm
+        start = i = first = o + 1               # start: of the current expression; first: of the current statement
 
         def leaves(last):
             """True if the statement that ends at `last` is `if (!kDebugMode) return;`: what follows is guarded."""
             c = cond
             while c and c.kind == '?':
                 c = c.parent
-            if not c or c.kind != 'if' or c.parent or not (is_block or subject):
+            if not c or c.kind != 'if' or c.parent or not c.first or not (is_block or subject):
                 return False
             b = c.body + len(m[c.body:last]) - len(m[c.body:last].lstrip())
             exits = EXIT_BLOCK.search(m, max(b, last - 300), last) if m[b] == '{' else EXIT_STATEMENT.match(m, b, last)
@@ -850,20 +866,27 @@ class Guards(object):
                 break
             i, word = t.start(), t.group(0)
             c = word[0]
-            if word in '([{':
-                if c == '{' and cond and cond.kind == '?' and not self.opens_value(i):
+            if '..' in word:
+                i = t.end()
+                if len(word.strip('?')) == 2:   # `x = a ? b : c ..add(d)`: the cascade belongs to x, not to c
+                    while cond and cond.kind == '?':
+                        cond = cond.parent
+                    start = i
+            elif word in '([{':
+                close = self.end[i]
+                if c == '{' and cond and cond.kind == '?' and \
+                        not (self.opens_value(i) and not (is_block and NEXT_MEMBER.match(m, close + 1, end))):
                     cond, start = None, i
                     starts.append(i)
                     flags.append(rest)
-                close = self.end[i]
                 i = close + 1
                 if c == '{' and not STATEMENT_GOES_ON.match(m, i, end):
                     rest = rest or leaves(close)
-                    cond, start = None, i
+                    cond, start, first = None, i, i
             elif c == ';' or c == ',' and not is_block:
                 if not ELSE_NEXT.match(m, i + 1, end):
                     rest = rest or c == ';' and leaves(i)
-                    cond, start = None, i + 1
+                    cond, start, first = None, i + 1, i + 1
                     if c == ',' and arm:
                         rest, arm = False, False    # the next arm of a switch expression
                 i += 1
@@ -876,10 +899,10 @@ class Guards(object):
                 g = GENERIC_ARGS.match(m, i, end)
                 i = g.end() if g else i + 1
             elif c == '?':
-                if m[i + 1:i + 2] in ('?', '.', '[') or m[i - 1] == '.':
-                    i += 2 if m[i + 1:i + 2] in ('?', '.') else 1
+                if m[i + 1:i + 2] in ('?', '.', '['):
+                    i += 1 if m[i + 1:i + 2] == '[' else 2
                     continue
-                if m[i - 1].isspace() or not NULLABLE_TYPE.search(m[max(start, i - 60):i]):
+                if m[i - 1].isspace() or not NULLABLE_TYPE.search(m[max(start, i - 60):i]) or self.is_condition(i - 1):
                     a = start
                     for b in TERNARY_CONDITION.finditer(m[start:i]):
                         a = start + b.end()
@@ -895,8 +918,8 @@ class Guards(object):
                 i += 1
                 start = i
             elif word == '=>':
-                if subject and not labels and not arm:
-                    rest, arm = case_implies_debug(subject, [self.span(start, i)]), True
+                if subject and body_at < 0 and not arm:
+                    rest, arm = case_implies_debug(subject, self.span(start, i)), True
                 i += 2
                 start = i
             elif word in ('case', 'default'):
@@ -906,11 +929,11 @@ class Guards(object):
                 k = i
                 while k < end and m[k] != ':':
                     k = self.end[k] + 1 if m[k] in '([{' else k + 1
-                if m[body_at:t.start()].strip() or body_at < 0:
-                    labels = []
-                labels.append(self.span(i, k) if word == 'case' else Span('_', '_'))
-                rest, cond = case_implies_debug(subject, labels), None
-                i = start = body_at = k + 1
+                # `case Flavor.prod: case Flavor.dev:` runs in production too
+                falls = body_at >= 0 and not m[body_at:t.start()].strip()
+                rest = word == 'case' and (rest or not falls) and case_implies_debug(subject, self.span(i, k))
+                cond = None
+                i = start = first = body_at = k + 1
             elif word == 'else':
                 while cond and not (cond.kind == 'if' and cond.value):
                     cond = cond.parent
@@ -921,7 +944,8 @@ class Guards(object):
                 i = t.end()
                 po = SPACES.match(m, i, end).end()
                 if m[po:po + 1] == '(' and self.end[po] < end:
-                    cond = Condition(word, True, self.span(po + 1, self.end[po]), self.end[po] + 1, cond)
+                    alone = not m[first:t.start()].strip()
+                    cond = Condition(word, True, self.span(po + 1, self.end[po]), self.end[po] + 1, cond, alone)
                     i = start = self.end[po] + 1
             flag = rest or bool(cond and cond.guarded)
             if flag != flags[-1]:
@@ -1062,9 +1086,10 @@ ANALYTICS_RE = re.compile(
     r'logCustomEvent|registerSuperProperties)\s*\(|'
     r'(?<![\w.])Breadcrumb\s*\(|[cC]rashlytics\w*(?:\s*\.\s*instance)?\s*\.\s*log\s*\(')
 STORE_RE = re.compile(r'\.\s*(setString|setStringList|put|write)\s*\(')
-STORE_WORDS = {'box', 'cache', 'db', 'database', 'hive', 'kv', 'pref', 'prefs', 'storage', 'store'}
-HTTP_WORDS = {'api', 'client', 'rest', 'service', 'network', 'net', 'gateway', 'backend', 'remote'}
-URL_WORDS = {'url', 'urls', 'uri', 'uris', 'path', 'paths', 'endpoint', 'endpoints', 'route', 'routes', 'api'}
+STORE_WORDS = {'box', 'cache', 'db', 'database', 'hive', 'kv', 'local', 'pref', 'preference', 'preferences', 'prefs',
+               'setting', 'settings', 'storage', 'store'}
+HTTP_WORDS = {'api', 'client', 'rest', 'network', 'backend'}
+URL_WORDS = {'url', 'urls', 'uri', 'uris', 'path', 'paths', 'endpoint', 'endpoints', 'route', 'routes'}
 HTTP_NAMED_ARG = re.compile(r'^\s*(?:data|body|headers|queryParameters|options|cancelToken|encoding|onSendProgress)\s*:')
 
 
@@ -1090,10 +1115,14 @@ def receiver_of(sf, dot):
     return m[i:dot].strip()
 
 
+HIVE_BOX = re.compile(r'\b(?:Lazy)?Box\s*(?:<[^;=()]*>)?\s*\??\s+(\w+)|(?<![\w$])(\w+)\s*=\s*(?:await\s+)?Hive\s*\.')
+
+
 def is_box(sf, name):
     """True if this file declares `name` as a Hive box, whatever it is called."""
-    n = re.escape(name)
-    return bool(re.search(r'\b(?:Lazy)?Box\s*(?:<[^;=()]*>)?\s*\??\s+%s\b|(?<![\w$])%s\s*=\s*(?:await\s+)?Hive\s*\.' % (n, n), sf.masked))
+    if sf.boxes is None:
+        sf.boxes = {a or b for a, b in HIVE_BOX.findall(sf.masked)}
+    return name in sf.boxes
 
 
 def is_http_put(sf, dot, parts):
@@ -1105,7 +1134,9 @@ def is_http_put(sf, dot, parts):
     if {'dio', 'http'} & words or any(HTTP_NAMED_ARG.match(sf.masked[s:e]) for s, e in parts[1:]):
         return True
     key = sf.code[parts[0][0]:parts[0][1]].strip()
-    if re.match(r'r?[\'"](?:/|https?:|\$[^/]*/)', key):
+    base_url = re.match(r'r?[\'"]\$\{?([\w.]+)\}?/', key)          # '$baseUrl/user/password', not '$uid/token'
+    if re.match(r'r?[\'"](?:/|https?:)', key) or \
+            base_url and {'url', 'uri', 'base', 'host', 'api', 'server', 'endpoint'} & set(words_of(base_url.group(1))):
         return True
     # `client.put('access_token', token)` may be any store; `client.put('user/password', body)` and
     # `client.put(Endpoints.password, body)` are requests
@@ -1119,6 +1150,10 @@ AUTH_HDR_RE = re.compile(r'[\'"](?:Authorization|authorization|AUTHORIZATION|X-A
 HEADER_WRITE_RE = re.compile(r'(?:\b\w*[hH]eaders\s*[?!]?\s*\.{1,2}\s*\w+|\b\w*[hH]eaders\b[^;{}]*\.\.\s*\w+|'
                              r'\b_*(?:set|add|put|with|append)\w*Header\w*|\.\s*(?:header|set|add|append|putIfAbsent)|'
                              r'\bfromEntries\s*(?:<[^<>]*>)?\(\s*\[[^;{}]*|\bMapEntry(?:\s*<[^<>]*>)?)\s*\(\s*$')
+# `Header('Authorization', token)`, `AuthLink(headerKey: 'Authorization', ...)`, `Map.fromIterables(['Authorization'], ...)`
+HEADER_NAMED_RE = re.compile(r'\bheader\w*\s*:\s*$|\bfromIterables\s*(?:<[^<>]*>)?\(\s*(?:const\s*)?\[[^\]]*$', re.I)
+HEADER_CALLEE_RE = re.compile(r'\b\w*[hH]eaders?\s*\(\s*$')
+UI_ARGUMENT_RE = re.compile(r'\s*(?:const\b|Icons\b|\w*(?:Style|Text|Icon|Color)\b|\w+\s*:|[\'"][^$]*$)')
 HEADER_READ_RE = re.compile(r'\b\w*[hH]eaders\s*[?!]?\s*\.\s*(?:containsKey|remove|value|removeAll)\s*\(\s*$')
 
 
@@ -1127,8 +1162,15 @@ def auth_headers(sf):
     for m in AUTH_HDR_RE.finditer(sf.code):
         before = sf.masked[max(0, m.start() - 200):m.start()]
         after = m.group(1)
-        if after == ',' and not HEADER_WRITE_RE.search(before) or after == ')' and not HEADER_READ_RE.search(before) or \
-                after == ':' and re.search(r'(?:\?|\bcase)\s*$', before):
+        # only "Authorization" is also a word that a screen may show
+        word = re.match(r'[\'"]authorization\b', m.group(0), re.I) and not HEADER_NAMED_RE.search(before)
+        if word and after == ',' and not HEADER_WRITE_RE.search(before):
+            value = re.match(r'[^,)]*', sf.code[m.end():m.end() + 200]).group(0)
+            if not (HEADER_CALLEE_RE.search(before) and not UI_ARGUMENT_RE.match(value)) and \
+                    not any(is_secret_name(n) for n in re.findall(r'[A-Za-z_$][\w$]*', value)):
+                continue
+        elif word and after == ')' and not HEADER_READ_RE.search(before) or \
+                after == ':' and re.search(r'(?:[^\s{,]\s*\?|\bcase)\s*$', before):
             continue
         yield m
 
@@ -1138,7 +1180,8 @@ HTTP_LOGGERS = ('LogInterceptor', 'PrettyDioLogger', 'TalkerDioLogger', 'Awesome
                 'RequestsInspectorInterceptor')
 HTTP_LOGGER_RE = re.compile(r'(?<![\w.])(?:const\s+|new\s+)?(' + '|'.join(HTTP_LOGGERS) + r')\s*\(|\b(\w*alice\w*)\s*\.\s*getDioInterceptor\s*\(', re.I)
 CERT_RE = re.compile(r'\b(badCertificateCallback|onBadCertificate|validateCertificate)\s*[:=]\s*'
-                     r'(?:\(\s*(?=\())?(?:\([^()]*\)|\w+)\s*(?:=>\s*true\b|(\{))')
+                     r'(?:[^;(){}=]{1,120}[?:]\s*)?'         # kDebugMode ? null : (cert, host, port) => true
+                     r'(?:\(\s*(?=\())?(?P<callback>\([^()]*\)|\w+)\s*(?:=>\s*true\b|(?P<body>\{))')
 JS_ON_RE = re.compile(r'\bJava[sS]criptMode\s*\.\s*unrestricted\b|\bjavaScriptEnabled\s*:\s*true\b|(?<![\w.])InAppWebView\s*\(')
 JS_OFF_RE = re.compile(r'\bjavaScriptEnabled\s*:\s*false\b')
 NAV_GUARD_RE = re.compile(r'\bonNavigationRequest\s*:|\bshouldOverrideUrlLoading\s*:|\bnavigationDelegate\s*:')
@@ -1463,10 +1506,10 @@ class Checker(object):
 
     def check_cert(self, sf):
         for m in CERT_RE.finditer(sf.masked):
-            if m.group(2) and not self.accepts_everything(sf, m.start(2)):
+            if m.group('body') and not self.accepts_everything(sf, m.start('body')):
                 continue
             line = sf.line_of(m.start())
-            if debug_guarded(sf, m.start()):
+            if debug_guarded(sf, m.start('callback')):
                 self.add('SEC-006', sf, line, 'low', 'debug-only guard; prefer trusting a dev CA on the emulator. scan.sh: NET-ACCEPT-ALL')
             else:
                 self.add('SEC-006', sf, line, None, '%s returns true. Overlaps scan.sh NET-ACCEPT-ALL (arrow form only); '

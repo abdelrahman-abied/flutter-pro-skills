@@ -52,8 +52,10 @@ const secureStorage = FlutterSecureStorage(
   install (`clearKeychainOnFreshInstall` in the by-layer file), or a
   reinstall starts signed in.
 - Secure storage reads can throw (`PlatformException` after a backup restore
-  onto another device, Keystore key invalidation). Catch at the source, treat
-  it as "signed out", and `deleteAll()` so the next login works.
+  onto another device, Keystore key invalidation). Catch it where the app
+  restores the session, treat it as "signed out", and `clear()` the tokens so the
+  next login works. If a database key in the same storage can't be read either,
+  `wipe()` and recreate that database.
 
 ## 3. Databases and Hive
 

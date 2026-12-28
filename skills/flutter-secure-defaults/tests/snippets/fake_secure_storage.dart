@@ -6,7 +6,23 @@ class FlutterSecureStorage {
   FlutterSecureStorage(this.values);
   final Map<String, String> values;
 
-  Future<void> _hop() => Future<void>.delayed(const Duration(milliseconds: 1));
+  int _until = 0;
+  void Function()? _action;
+  bool interrupted = false;
+
+  /// Runs [action] once, just before the nth operation from now.
+  void before(int n, void Function() action) {
+    _until = n;
+    _action = action;
+  }
+
+  Future<void> _hop() {
+    if (--_until == 0) {
+      interrupted = true;
+      _action?.call();
+    }
+    return Future<void>.delayed(const Duration(milliseconds: 1));
+  }
 
   Future<String?> read({required String key}) async {
     await _hop();

@@ -28,13 +28,17 @@ it (and is ARCH-101 in a widget).
 ```dart
 Dio buildApiClient({required AppConfig config, required TokenStorage tokens, required SessionEvents events}) {
   final options = BaseOptions(
-    baseUrl: config.apiBaseUrl,                     // https://, chosen per flavor
+    baseUrl: config.apiBaseUrl.toString(),          // https://, chosen per flavor
     connectTimeout: const Duration(seconds: 10),
     receiveTimeout: const Duration(seconds: 20),
     responseType: ResponseType.json,
   );
   final dio = Dio(options);
-  dio.interceptors.add(AuthInterceptor(tokens, refreshClient: Dio(options), onSignedOut: events.signedOut));
+  dio.interceptors.add(AuthInterceptor(
+    tokens,
+    refreshClient: Dio(options)..httpClientAdapter = dio.httpClientAdapter,   // the same pinning and proxy
+    onSignedOut: events.signedOut,
+  ));
   if (kDebugMode) {
     dio.interceptors.add(LogInterceptor(requestHeader: false, requestBody: false, responseBody: false));
   }
@@ -95,10 +99,11 @@ implementation. The rules it encodes:
 
 | Rule | Why |
 |---|---|
-| Single-flight (`QueuedInterceptor`, or a shared `Completer`) | parallel 401s otherwise race to refresh; with rotating refresh tokens the losers revoke the winner and the user is logged out |
-| Compare the token the request sent with the stored one, and refresh only if they match | a queue runs the 401s in turn but doesn't merge them: without this, five parallel 401s refresh five times |
-| Read the stored refresh token again before saving or clearing | the user may have signed out, or another refresh may have finished, while this one was running |
-| The refresh call uses a client *without* the auth interceptor | a 401 on refresh otherwise recurses forever |
+| Single-flight: parallel 401s share one refresh `Future` | they otherwise race to refresh; with rotating refresh tokens the losers revoke the winner and the user is logged out. A `QueuedInterceptor` alone only runs the refreshes in turn |
+| Compare the token the request sent with the stored one, and refresh only if they match | a 401 can arrive after the refresh has finished |
+| Tie each request to the session that sent it, and check it before saving, clearing or replaying | the user may have signed out, or someone else signed in, while the refresh was running |
+| Send the token only to the API's own host | an absolute URL to another server (an image, a pre-signed upload) otherwise gets it |
+| The refresh call uses a client *without* the auth interceptor, but with the same `httpClientAdapter` | a 401 on refresh otherwise recurses forever, and a bare client has no pinning |
 | Retry the original request once, in its own `try` | a server that always says 401 must not loop, and a 500 on the retry must not end the session |
 | Sign out only when the server refuses the refresh token (400, 401, 403), through a callback | a timeout or a 5xx is an outage, not the end of the session; the interceptor can't navigate, so the session owner resets state and the router redirects |
 | Never refresh on 403 | 403 is "you may not", not "your token expired" |

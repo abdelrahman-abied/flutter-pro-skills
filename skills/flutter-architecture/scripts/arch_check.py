@@ -1836,7 +1836,7 @@ _PROVIDER_REPO_RE = re.compile(r'Repo(?:sitory)?Provider$')
 _IO_CALL_RE = re.compile(
     r'\bhttp\.(?:get|post|put|patch|delete|head|read|send)\s*\(|\bDio\s*\(|'
     # dio, _dio, authDio, apidio, dio2, but not a word that ends in "dio" (audio, myRadio, studio)
-    r'\b(?:\w*(?:Dio|DIO)|(?!\w*(?:[aA]u|[rR]a|[sS]tu|[cC]ar|[sS]ta|[pP]resi)dio(?![a-z]))\w*dio)\d*_?\s*!?\s*\.\s*'
+    r'\b(?:\w*(?:Dio|DIO)|(?!\w*(?:[aA]u|[rR]a|[sS]tu|[cC]ar|[sS]ta|[pP]resi)dio\d*_?\W)\w*dio)\d*_?\s*!?\s*\.\s*'
     r'(?:get|post|put|patch|delete|request|fetch|download|getUri|postUri)\s*[<(]|'
     r'\b(?:widget\s*\.\s*)?_?\w*(?:[hH]ttp[cC]lient|[cC]lient|[hH]ttp)\s*!?\s*\.\s*(?:get|post|put|patch|delete|head|send)\s*[<(]|'
     r'\bSharedPreferences\.getInstance\s*\(|\bFirebase(?:Firestore|Auth|Storage|Database|Functions)\.instance\b|'

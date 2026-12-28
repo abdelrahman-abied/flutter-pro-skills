@@ -641,6 +641,8 @@ Check `mounted` after every `await` before calling `setState` or using
   generic catch, `BlocObserver.onError`, a `ProviderObserver`, or the global
   handler. Expected failures (offline, 404) usually aren't crash reports at
   all.
-- **Unauthorized.** A 401 mapped to `UnauthorizedFailure` usually triggers a
-  global effect (sign out, go to login). Handle it in one auth listener, not in
-  every screen.
+- **Unauthorized.** Signing out is a global effect with one owner: the auth
+  interceptor, when the server refuses the refresh token
+  (`../flutter-secure-defaults/SKILL.md`). A screen that gets an
+  `UnauthorizedFailure` only shows it: it can also be a 403, "you may not". In an
+  app without refresh tokens, one auth listener signs out on a 401.

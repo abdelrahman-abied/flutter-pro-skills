@@ -64,10 +64,11 @@ scrolls horizontally) · all profiles
 **Detects:** a scrollable that takes `children:` built from a data collection,
 including `for (final (i, x) in items.indexed)` and other patterns.
 Bounded sources (literal lists, enum values, constants, `List.generate(5, …)`,
-`items.take(5)`, counts that aren't `.length`) are skipped, and so is a
-`List<Widget>` that the caller already built. A `take(3)` inside a callback
-bounds something else, so `items.where((e) => e.tags.take(3).isNotEmpty)` is
-reported.
+`items.take(5)`, counts that aren't `.length`) are skipped, and so is a name
+declared as `List<Widget>` in the same method or class, which the caller already
+built. The bound has to cover the whole list, so these are reported:
+`items.where((e) => e.tags.take(3).isNotEmpty)`, `isBig ? items : items.take(5)`,
+`items.take(5).followedBy(more)`, and nested loops where one has no bound.
 **Why:** `ListView(children: …)` and `Column` in a `SingleChildScrollView`
 build, lay out and keep alive every item, including the thousands off screen.
 Builder constructors build only what's visible plus `cacheExtent`.

@@ -360,6 +360,7 @@ class DartFile(object):
 
 CLASS_RE = re.compile(r'\b(?:(?:abstract|sealed|final|base|interface|mixin)\s+)*(class|mixin|extension)\s+'
                       r'([A-Za-z_]\w*)?[^{;]*?\{')
+TYPE_KEYWORD = re.compile(r'^[ \t]*(?:(?:abstract|sealed|final|base|interface|mixin)[ \t]+)*(?:class|mixin|extension|enum)\b', re.M)
 FUNC_RE = re.compile(r'(?<![\w.$])([A-Za-z_$][\w$]*)[ \t]*(?:<[^<>(){};]*(?:<[^<>(){};]*>[^<>(){};]*)*>[ \t]*)?\(')
 KEYWORDS = {'if', 'for', 'while', 'switch', 'catch', 'on', 'return', 'assert', 'super', 'this', 'new', 'await',
             'throw', 'when', 'with', 'yield', 'print', 'sizeOf', 'typeOf', 'const', 'else', 'do', 'try', 'in', 'is',
@@ -664,7 +665,11 @@ class Checker(object):
             self._mixed = self.list_elements(df, vs, e) > 1
             sm = re.search(r'\.\.\.\s*\??\s*([A-Za-z_$][\w$]*(?:\s*[?!]?\s*\.\s*[A-Za-z_$][\w$]*)*)\s*[?!]?\s*\.\s*'
                            r'(?:map|mapIndexed|expand)\s*[(<]', inner)
-            span = (vs + sm.start(1), vs + sm.end(1)) if sm else self.for_in_source(df, vs, e)
+            span = (vs + sm.start(1), vs + sm.end(1)) if sm else None
+            if not span:
+                # in `for (a in as.take(3)) for (b in a.bs)` the second loop has no bound
+                spans = self.for_in_sources(df, vs, e)
+                span = next((x for x in spans if not self.bounded(df, code[x[0]:x[1]], s)), spans[0] if spans else None)
             if not span:
                 cm = re.search(r'\bfor\s*\([^;()]*;\s*\w+\s*<=?\s*([^;]+?)\s*;', inner)
                 span = (vs + cm.start(1), vs + cm.end(1)) if cm else None
@@ -679,23 +684,26 @@ class Checker(object):
         return None
 
     @staticmethod
-    def for_in_source(df, s, e):
-        """Span of `items` in the first `for (<pattern> in items)` of masked[s:e]. The pattern may be a record or an
-        object pattern, and the source may be a call: `for (final (i, x) in items.indexed)`, `in items.take(5)`."""
-        m = df.masked
+    def for_in_sources(df, s, e):
+        """Span of `items` in each `for (<pattern> in items)` that makes elements of the list masked[s:e], or in the
+        first one if they are all inside other calls. The pattern may be a record or an object pattern, and the source
+        may be a call: `for (final (i, x) in items.indexed)`, `in items.take(5)`."""
+        m, own, nested = df.masked, [], []
+        calls = [(o, df.parens.get(o, o)) for o in range(s, e) if m[o] == '(']
         for fm in re.finditer(r'\bfor\s*\(', m[s:e]):
             po = s + fm.end() - 1
             pc = df.parens.get(po)
             if pc is None:
                 continue
-            i = po + 1
+            i, inner = po + 1, any(o < po < c for o, c in calls)
             while i < pc:
                 if m[i] in '([{':
                     i = df.parens.get(i, i) if m[i] == '(' else df.braces.get(i, i) if m[i] == '{' else i
                 elif re.match(r'\sin\s', m[i:i + 4]):
-                    return i + 4, pc
+                    (nested if inner else own).append((i + 4, pc))
+                    break
                 i += 1
-        return None
+        return own or nested[:1]
 
     @staticmethod
     def list_elements(df, s, e):
@@ -722,22 +730,30 @@ class Checker(object):
     @staticmethod
     def takes_few(x):
         """True if the chain itself has `.take(5)`. In `items.where((e) => e.tags.take(3).isNotEmpty)` it is the tags
-        that are bounded, not the items."""
+        that are bounded, not the items; `short ? items.take(5) : items` and `.take(5).followedBy(more)` have no bound."""
         for tm in re.finditer(r'\.\s*take\s*\(\s*(?:\d+|_?k[A-Z]\w*|_?[A-Z][A-Z0-9_]+)\s*\)', x):
             before = x[:tm.start()]
             if all(before.count(o) == before.count(c) for o, c in ('()', '[]', '{}')):
-                return True
+                return not re.search(r'\?\s', before) and not re.match(r'.*\.\s*(?:followedBy|expand)\b', x[tm.end():], re.S)
         return False
 
     @staticmethod
-    def holds_widgets(df, name, pos):
-        """True if `name` is a list of widgets where it is used at pos. Another class of the file may have a list of
-        data under the same name."""
-        decls = [(df.enclosing_class(d.start()), bool(re.search(r'\bWidget\s*$|\w+Widget\s*$', d.group(1))))
-                 for d in re.finditer(r'\b(?:List|Iterable)\s*<\s*([\w<>?,\s]*?)\s*>\s*\??\s+_?%s\b' % re.escape(name), df.masked)]
-        here = df.enclosing_class(pos)
-        near = [widgets for cls, widgets in decls if cls == here] or [widgets for _cls, widgets in decls]
-        return bool(near) and all(near)
+    def holds_widgets(df, name, pos, of_widget):
+        """True if `name` is declared as a List<Widget> where it is used at pos: by the nearest local or parameter,
+        else by a field of the class (or, for `widget.name`, of a widget class in the file)."""
+        decls = [(d.start(), bool(d.group(1))) for d in re.finditer(
+            r'\b(?:(?:List|Iterable)\s*<\s*(?:(Widget)|[\w<>?,\s]*?)\s*>\s*\??|final|var|dynamic)\s+_?%s\b(?!\s*[.(])'
+            % re.escape(name), df.masked)]
+        inside = [(f[1], f[3]) for f in df.funcs if f[2] <= pos <= f[3]]
+        local = [(at, widgets) for at, widgets in decls if at < pos and any(s <= at < e for s, e in inside)]
+        if local and not of_widget:
+            return local[-1][1]
+        in_funcs = [(f[1], f[3]) for f in df.funcs]
+        fields = [(at, widgets) for at, widgets in decls if not any(s <= at < e for s, e in in_funcs)]
+        # the header counts as well: `class const Table({required final List<Widget> children}) extends ...`
+        classes = [c.start() for c in TYPE_KEYWORD.finditer(df.masked)]
+        here = bisect.bisect_right(classes, pos)
+        return any(widgets for at, widgets in fields if of_widget or bisect.bisect_right(classes, at) == here)
 
     def bounded(self, df, expr, pos):
         x = expr.strip()
@@ -749,7 +765,7 @@ class Checker(object):
             if not lm:
                 return 'a count, not a collection'
             x = lm.group(1)
-        if re.match(r'(?:const\s+)?(?:<[^>]*>\s*)?[\[{]', x):
+        if re.match(r'(?:const\s+)?(?:<[^>]*>\s*)?[\[{]', x) and '...' not in x:
             return 'a literal list'
         if re.search(r'\.values\b(?!\s*\.\s*where)', x) and re.match(r'^_?[A-Z]', x):
             return 'enum values'
@@ -766,7 +782,7 @@ class Checker(object):
                 return 'a constant list'
             if re.match(r'^_?[A-Z][A-Z0-9_]+$|^k[A-Z]', name):
                 return 'a constant'
-            if self.holds_widgets(df, name, pos):
+            if self.holds_widgets(df, name, pos, x.startswith('widget')):
                 return 'widgets the caller already built'
         return None
 

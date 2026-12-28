@@ -69,3 +69,48 @@ class Api {
     dio.interceptors.add(LogInterceptor());
   }
 }
+
+// Where a guard ends.
+void endings(Dio dio, Bloc bloc, bool verbose) {
+  final server = kReleaseMode ? prodUrl : devUrl
+    ..interceptors.add(LogInterceptor()); // expect: SEC-005
+  dio.options = verbose ? a : b
+    ..logger = kDebugMode ? LogInterceptor() : null
+    ..other = LogInterceptor(); // expect: SEC-005
+  for (final d in clients)
+    if (!kDebugMode) continue;
+  dio.interceptors.add(LogInterceptor()); // expect: SEC-005
+  final all = const {if (kDebugMode) LogInterceptor()};
+  final spread = [...?kDebugMode ? [LogInterceptor()] : null];
+  final other = (kDebugMode)? LogInterceptor() : null;
+}
+
+void nextStatement(Dio dio) {
+  if (kDebugMode) {
+    dio.interceptors.add(LogInterceptor());
+  }
+  on<Started>((event, emit) => dio.interceptors.add(LogInterceptor())); // expect: SEC-005
+}
+
+void nextLiteral(Dio dio) {
+  if (kDebugMode) {
+    show();
+  }
+  <Interceptor>[LogInterceptor()].forEach(dio.interceptors.add); // expect: SEC-005
+}
+
+// Words that make a flag a debug flag, and words that don't.
+void words(Dio dio) {
+  if (config.enableAuditLog) dio.interceptors.add(LogInterceptor()); // expect: SEC-005
+  if (config.showCallLogs) dio.interceptors.add(LogInterceptor()); // expect: SEC-005
+  if (remoteConfig.enableLogs) dio.interceptors.add(LogInterceptor()); // expect: SEC-005
+  if (!(config?.isProd ?? false)) dio.interceptors.add(LogInterceptor()); // expect: SEC-005
+  if (config?.isDebug ?? true) dio.interceptors.add(LogInterceptor()); // expect: SEC-005
+  if (kDebugMode | verbose) dio.interceptors.add(LogInterceptor()); // expect: SEC-005
+  if (verbose ? kDebugMode : true) dio.interceptors.add(LogInterceptor()); // expect: SEC-005
+  if (config?.isDebug ?? false) dio.interceptors.add(LogInterceptor());
+  if (env == 'nonprod') dio.interceptors.add(LogInterceptor());
+  if (isDevelop) dio.interceptors.add(LogInterceptor());
+  if (config.enableLogcat) dio.interceptors.add(LogInterceptor());
+  if (!isProductionServer) dio.interceptors.add(LogInterceptor());
+}

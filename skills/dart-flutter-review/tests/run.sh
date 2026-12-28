@@ -306,7 +306,8 @@ cat > "$TMP/bin/dart" <<'SH'
 [ -n "${STUB_LOG:-}" ] && echo "$*" >> "$STUB_LOG"
 case "$1" in
   --version) echo "Dart SDK version: 3.5.0 (stable) (stub)" ;;
-  analyze) [ -f "${STUB_ANALYZE:-/nonexistent}" ] && cat "$STUB_ANALYZE" || echo "No issues found!"
+  analyze) [ -n "${STUB_ANALYZE_ERR:-}" ] && printf "$STUB_ANALYZE_ERR" >&2
+           [ -f "${STUB_ANALYZE:-/nonexistent}" ] && cat "$STUB_ANALYZE" || echo "No issues found!"
            exit "${STUB_ANALYZE_RC:-0}" ;;
   fix) echo "Nothing to fix!" ;;
   *) : ;;
@@ -445,6 +446,8 @@ head -1 "$TMP/s_fo.txt" | grep -q '^== FINDINGS (' && grep -q '^  \[ERR-001\] sw
   && grep -q '^  \[NAV-003\]' "$TMP/s_fo.txt" && ! grep -q '^== CANDIDATES\|^== TEST GAPS\|^== CONTEXT\|^== PASS PLAN\|\[CANDIDATE\]' "$TMP/s_fo.txt" \
   && [ "$rc" = 0 ] && pass "--findings-only: checker groups only, no candidates/test gaps/context, exit 0" \
   || bad "--findings-only: rc=$rc $(head -6 "$TMP/s_fo.txt" | tr '\n' '|')"
+grep -q "^  (not listed here: 3 candidate(s) from flutter-security-audit's scan.sh; the full report has them)$" "$TMP/s_fo.txt" \
+  && pass "--findings-only: says that the scan's candidates are not listed" || bad "--findings-only: candidates not mentioned: $(tail -3 "$TMP/s_fo.txt" | tr '\n' '|')"
 [ "$(wc -l < "$TMP/s_fo.txt" | tr -d ' ')" -lt "$(wc -l < "$TMP/s_plain.txt" | tr -d ' ')" ] \
   && pass "--findings-only is shorter than the full report" || bad "--findings-only is not shorter"
 printf '== DESIGN SYSTEM\n  [DS-001] raw-color-in-widget (info) x1 — d.\n      lib/a.dart:1  x\n== FORMS\n  no form findings\n' > "$TMP/fo_in.txt"
@@ -477,18 +480,25 @@ broken "a checker that prints nothing is not clean" flutter-forms/scripts/check_
   '^  FORMS: check_forms.py exited 0 without a report'
 broken "a checker that prints garbage is not clean" flutter-i18n/scripts/check_i18n.py 'print("oops")\n' \
   '^  I18N: check_i18n.py exited 0 without a report'
+broken "a scan.sh whose JSON has no findings list is not clean" flutter-security-audit/scan.sh 'echo \047{"error": "grep: no such option"}\047; exit 0\n' \
+  '^  SECURITY AUDIT: scan.sh printed no readable report'
+broken "a scan.sh whose findings are not objects is not clean" flutter-security-audit/scan.sh 'echo \047{"findings": "none"}\047; exit 0\n' \
+  '^  SECURITY AUDIT: scan.sh printed no readable report'
 broken "a scan.sh with no JSON is not clean" flutter-security-audit/scan.sh 'echo oops; exit 0\n' \
   '^  SECURITY AUDIT: scan.sh printed no readable report'
+broken "an architecture report that stops after its profile is not clean" flutter-architecture/scripts/arch_check.py \
+  'print("== ARCHITECTURE PROFILE")\n' '^  ARCHITECTURE: arch_check.py exited 0 without its violations section'
 broken_arch() {  # <name> <new body>
   local script="$SUITE/flutter-architecture/scripts/arch_check.py"; cp "$script" "$TMP/broken.bak"; printf "$2" > "$script"
   srun --ci > "$TMP/s_ba.txt" 2>&1; local rc=$?
   srun --ci --findings-only > "$TMP/s_bf.txt" 2>&1; local rcf=$?
   cp "$TMP/broken.bak" "$script"
-  [ "$rc" = 1 ] && [ "$rcf" = 1 ] && grep -q '^  architecture: ERROR — ' "$TMP/s_ba.txt" && grep -q '^  ARCHITECTURE: arch_check.py exited 1' "$TMP/s_bf.txt" \
+  [ "$rc" = 1 ] && [ "$rcf" = 1 ] && grep -q '^  architecture: ERROR — ' "$TMP/s_ba.txt" && grep -q '^  ARCHITECTURE: arch_check.py exited [01]' "$TMP/s_bf.txt" \
     && pass "--ci: $1" || bad "--ci: $1: rc=$rc/$rcf $(grep '^  architecture:' "$TMP/s_ba.txt") $(head -3 "$TMP/s_bf.txt" | tr '\n' '|')"
 }
 broken_arch "an arch_check that raises is an error, not a violation" 'raise ValueError("boom")\n'
 broken_arch "an arch_check that raises half way is an error too" 'print("== ARCHITECTURE PROFILE")\nraise ValueError("boom")\n'
+broken_arch "a report without its verdict is an error, not a pass" 'print("== ARCHITECTURE PROFILE")\nprint("== ARCHITECTURE VIOLATIONS")\nprint("  none")\n'
 analyzer_case() {  # <name> <exit code> <output> <expected line regex>
   printf "$3" > "$TMP/broken.an"
   STUB_ANALYZE="$TMP/broken.an" STUB_ANALYZE_RC="$2" srun --findings-only > "$TMP/s_an.txt" 2>&1
@@ -499,7 +509,16 @@ analyzer_case() {  # <name> <exit code> <output> <expected line regex>
 analyzer_case "exit 1 without a word is not clean" 1 '' '^  ANALYZER: analyzer crashed .dart analyze exited 1: no output'
 analyzer_case "a killed run is not clean" 137 '' '^  ANALYZER: analyzer crashed .dart analyze exited 137'
 analyzer_case "garbage with a pipe in it is not clean" 0 'a | b\n' '^  ANALYZER: analyzer crashed .unreadable output: a . b'
+STUB_ANALYZE="$TMP/broken.an" GITHUB_STEP_SUMMARY="$TMP/an_sum.md" srun > /dev/null 2>&1
+grep -q '^| Analyzer | – | analyzer crashed ' "$TMP/an_sum.md" \
+  && pass "step summary: a crashed analyzer has no count" || bad "step summary: a crashed analyzer: $(grep '^| Analyzer' "$TMP/an_sum.md")"
 : > "$TMP/broken.an"
+STUB_ANALYZE_ERR='Waiting for another flutter command to release the startup lock...\n' STUB_ANALYZE="$TMP/broken.an" srun > "$TMP/s_an.txt" 2>&1
+section "$TMP/s_an.txt" '== ANALYZER' | grep -q '^  no issues$' \
+  && pass "analyzer: a note of the SDK on stderr is not a crash" || bad "analyzer: stderr note: $(section "$TMP/s_an.txt" '== ANALYZER' | head -3 | tr '\n' '|')"
+STUB_ANALYZE_ERR='Unhandled exception:\nBad state: boom\n#0  main\n' STUB_ANALYZE="$TMP/broken.an" srun > "$TMP/s_an.txt" 2>&1
+section "$TMP/s_an.txt" '== ANALYZER' | grep -q '^  analyzer crashed (Unhandled exception: Bad state: boom)' \
+  && pass "analyzer: a crash on stderr is still a crash" || bad "analyzer: crash on stderr: $(section "$TMP/s_an.txt" '== ANALYZER' | head -3 | tr '\n' '|')"
 STUB_ANALYZE="$TMP/broken.an" srun > "$TMP/s_an.txt" 2>&1
 section "$TMP/s_an.txt" '== ANALYZER' | grep -q '^  no issues$' \
   && pass "analyzer: exit 0 and no output is a clean run in machine format" || bad "analyzer: a clean machine run no longer reads as clean"
@@ -589,6 +608,10 @@ an="$(section "$TMP/e_crash.txt" '== ANALYZER')"
 if command -v git >/dev/null 2>&1; then
   (cd "$TMP/ciapp" && git init -q && git add -A && git -c user.email=t@t -c user.name=t commit -qm init \
      && printf '\n// touched\n' >> lib/features/cart/data/sources/cart_api.dart)
+  srun --diff origin/nope > "$TMP/s_ref.txt" 2>&1; rc=$?
+  srun --diff origin/nope --ci --findings-only > "$TMP/s_ref2.txt" 2>&1; rc2=$?
+  [ "$rc$rc2" = 22 ] && grep -q '^error: --diff origin/nope: ' "$TMP/s_ref.txt" && ! grep -q 'No Dart files\|nothing was checked' "$TMP/s_ref.txt" "$TMP/s_ref2.txt" \
+    && pass "diff mode: an unknown ref is an error, not an empty diff" || bad "diff mode: unknown ref: rc=$rc/$rc2 $(head -2 "$TMP/s_ref.txt" | tr '\n' '|')"
   srun --diff HEAD > "$TMP/s_diff.txt" 2>&1
   grep -q '^  files: lib/features/cart/data/sources/cart_api.dart$' "$TMP/s_diff.txt" \
     && pass "diff mode: check_errors gets --files" || bad "diff mode: check_errors files: $(grep '  files:' "$TMP/s_diff.txt")"

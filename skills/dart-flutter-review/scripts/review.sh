@@ -77,10 +77,10 @@ USAGE="usage: review.sh <project-root> [--diff <ref>] [--no-extra] [--no-arch] [
 FINDINGS_ONLY=0; for a in "$@"; do [[ "$a" == --findings-only ]] && FINDINGS_ONLY=1; done
 if [[ $FINDINGS_ONLY == 1 ]]; then
   ARGS=(); for a in "$@"; do [[ "$a" == --findings-only ]] || ARGS+=("$a"); done
-  OUT="$(mktemp "${TMPDIR:-/tmp}/dart-review-compact.XXXXXX")"
+  OUT="$(mktemp "${TMPDIR:-/tmp}/dart-review-compact.XXXXXX")" || exit 2
   bash "${BASH_SOURCE[0]}" "${ARGS[@]}" --no-extra > "$OUT" 2>&1; rc=$?
   [[ $rc -gt 1 ]] && { cat "$OUT"; rm -f "$OUT"; exit $rc; }   # a usage error, or the run died: no verdict to compact
-  python3 -I "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/heuristics.py" compact "$OUT"
+  python3 -I "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/heuristics.py" compact "$OUT" || rc=2
   rm -f "$OUT"; exit $rc
 fi
 ROOT=""; DIFF_REF=""; EXTRA=1; ARCH=1; TESTS=1; ERRORS=1; SECURE=1; AUDIT=1; NAV=1; FORMS=1; I18N=1
@@ -140,14 +140,18 @@ ROOT="$(cd "$ROOT" && pwd)" || exit 2
 [[ -f "$ROOT/pubspec.yaml" ]] || { echo "error: no pubspec.yaml in $ROOT" >&2; exit 2; }
 command -v dart >/dev/null || { echo "error: dart not on PATH" >&2; exit 2; }
 
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/dart-review.XXXXXX")"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/dart-review.XXXXXX")" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 SEC="$WORK/sections"; mkdir -p "$SEC"   # each section's output, for the step summary and the CI verdict
 
 # ---- file scope -------------------------------------------------------------
 if [[ -n "$DIFF_REF" ]]; then
-  { git -C "$ROOT" diff --name-only --diff-filter=ACMR "$DIFF_REF" -- '*.dart'
-    git -C "$ROOT" ls-files --others --exclude-standard --full-name -- '*.dart'; } 2>/dev/null \
+  # a ref that git can't find (a shallow clone in CI) must not read as "nothing changed"
+  if ! git -C "$ROOT" diff --name-only --diff-filter=ACMR "$DIFF_REF" -- '*.dart' > "$WORK/files.git" 2> "$WORK/git.err"; then
+    echo "error: --diff $DIFF_REF: $(head -n 1 "$WORK/git.err")" >&2
+    echo "Fetch that ref or name another one; without --diff the whole project is reviewed." >&2; exit 2
+  fi
+  { cat "$WORK/files.git"; git -C "$ROOT" ls-files --others --exclude-standard --full-name -- '*.dart' 2>/dev/null; } \
     | sort -u > "$WORK/files.raw"
   # git paths are relative to the repo root; make them relative to ROOT.
   # --show-prefix is symlink-safe (e.g. macOS /var -> /private/var), unlike stripping --show-toplevel.
@@ -222,7 +226,8 @@ if [[ $SDK_OK == 0 ]]; then
   echo "== ANALYZER (skipped: $SDK_STATUS)" | tee "$SEC/analyzer.txt"
   : > "$SEC/analyzer.unresolved"
 else
-  (cd "$ROOT" && dart analyze --format=machine . > "$WORK/analyze.txt" 2>&1) || ANALYZE_RC=$?
+  (cd "$ROOT" && dart analyze --format=machine . > "$WORK/analyze.txt" 2> "$WORK/analyze.err") || ANALYZE_RC=$?
+  sed 's/^/stderr: /' "$WORK/analyze.err" >> "$WORK/analyze.txt"
   {
   echo "== ANALYZER (project's own analysis_options)"
   python3 -I "$SKILL_DIR/scripts/heuristics.py" analyzer "$ROOT" "$WORK/files" "$WORK/analyze.txt" "$MAX" "$ANALYZE_RC"
@@ -285,6 +290,8 @@ run_sibling() {
   if [[ $SIB_RC != 0 && ! ( $SIB_RC == 1 && $key == arch && $CI == 1 ) ]]; then failed="exited $SIB_RC"
   elif ! head -n 1 "$WORK/$key.out" | grep -q "^== $header"; then failed="exited $SIB_RC without a report"
   elif [[ $SIB_RC == 1 ]] && ! grep -q '^  ci: fail' "$WORK/$key.out"; then failed="exited 1 without a verdict"
+  elif [[ $key == arch ]] && ! grep -q '^== ARCHITECTURE VIOLATIONS' "$WORK/$key.out"; then failed="exited $SIB_RC without its violations section"
+  elif [[ $key == arch && $CI == 1 ]] && ! grep -q '^  ci: ' "$WORK/$key.out"; then failed="exited $SIB_RC without a verdict"
   fi
   if [[ -z "$failed" ]]; then
     {

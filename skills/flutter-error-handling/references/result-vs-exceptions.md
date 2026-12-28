@@ -182,6 +182,7 @@ Failure mapDio(DioException e, StackTrace st) {
     case DioExceptionType.connectionTimeout:
     case DioExceptionType.sendTimeout:
     case DioExceptionType.receiveTimeout:
+    case DioExceptionType.transformTimeout:                   // dio 5.10+; leave it out on older versions
     case DioExceptionType.connectionError:
       return NetworkFailure(cause: e, stackTrace: st);
     case DioExceptionType.badCertificate:

@@ -102,9 +102,11 @@ security sections), `--no-audit`, `--no-nav`, `--no-forms`, `--no-i18n`,
 analyzer errors and warnings. Use it to check your own change once after
 writing; it isn't meant for a review report. If its output starts with
 `NOT CHECKED`, a checker or the analyzer crashed or couldn't run: the result
-isn't clean, so fix the cause and rerun, or read that area yourself. The script never
+isn't clean, so fix the cause and rerun, or read that area yourself. Its last lines
+may say that the security audit has candidates: they're only in the full report. The script never
 modifies the project. Exit code 0 means the report was produced, even with
-findings. Exit code 2 means there's no `pubspec.yaml` or `dart` isn't on PATH.
+findings. Exit code 2 means there's no `pubspec.yaml`, `dart` isn't on PATH, or git can't
+find the `--diff` ref (fetch it or name another one; nothing was reviewed).
 Only `--ci` exits 1.
 
 Sections (run `grep -n '^== ' "$out"` to find them):

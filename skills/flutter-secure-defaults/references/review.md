@@ -29,7 +29,7 @@ Reading-level findings (`SEC-<slug>`; the script can't see these):
 | ID | Severity | Look for |
 |---|---|---|
 | SEC-no-logout-wipe | High | sign-out that resets UI state but leaves tokens, caches, the database, cookies or SDK sessions behind |
-| SEC-refresh-not-single-flight | Medium | several parallel 401s each start a refresh (token rotation logs the user out), also when a `QueuedInterceptor` refreshes without comparing the sent token with the stored one; the refresh call goes through the intercepted client (infinite loop); or a timeout or 5xx on the refresh or the retry signs the user out |
+| SEC-refresh-not-single-flight | Medium | several parallel 401s each start a refresh (token rotation logs the user out), also when a `QueuedInterceptor` refreshes without comparing the sent token with the stored one; a request waiting for the refresh is replayed after a sign-out or as another user; the refresh call goes through the intercepted client (infinite loop); or a timeout or 5xx on the refresh or the retry signs the user out |
 | SEC-keychain-survives-uninstall | Medium | iOS: no first-run `deleteAll()`, so a reinstall (or a new owner) is still signed in |
 | SEC-secret-on-client | High | the app calls a third-party API with a secret key (payments, email, LLM, maps-server) instead of going through your backend |
 | SEC-token-in-url | High | `?access_token=` / `?api_key=` in API URLs (logged by proxies and servers). For routes and deep links, see NAV-006 |

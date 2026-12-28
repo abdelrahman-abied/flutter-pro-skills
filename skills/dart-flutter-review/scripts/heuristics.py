@@ -148,6 +148,9 @@ CRASH_MARKERS = ('An unexpected error was encountered by the Analysis Server',
                  'Analysis server exited', 'Unhandled exception:')
 
 
+STDERR_MARK = 'stderr: '                         # review.sh puts it before each line that wasn't on stdout
+
+
 def analyzer_crash(out, rc='0'):
     """One-line description of an analyzer / analysis-server crash, or ''. `rc` is the exit code of `dart analyze`:
     0 to 3 for a finished run, and above 0 only with issues to show. In machine format a clean run prints nothing,
@@ -155,14 +158,16 @@ def analyzer_crash(out, rc='0'):
     raw = open(out, errors='replace').read()
     marker = next((m for m in CRASH_MARKERS if m in raw), None)
     if not marker:
-        issues = any(split_machine(line) for line in raw.split('\n'))
-        said = next((l.strip()[:120] for l in raw.split('\n') if l.strip()), 'no output')
+        lines = [l.strip() for l in raw.split('\n') if l.strip()]
+        issues = any(split_machine(l) for l in lines)
         if rc not in ('0', '1', '2', '3') or rc != '0' and not issues:
-            return f"dart analyze exited {rc}: {said}"
-        if not issues and raw.strip() and 'No issues found' not in raw:
-            return f"unreadable output: {said}"
+            return f"dart analyze exited {rc}: {lines[0][:120] if lines else 'no output'}"
+        # stderr may carry notes of the SDK, such as "Waiting for another flutter command"
+        strange = [l for l in lines if not l.startswith(STDERR_MARK)]
+        if not issues and strange and 'No issues found' not in raw:
+            return f"unreadable output: {strange[0][:120]}"
         return ''
-    lines = [l.strip() for l in raw[raw.index(marker):].split('\n')]
+    lines = [l.strip() for l in raw[raw.index(marker):].replace('\n' + STDERR_MARK, '\n').split('\n')]
     detail = next((l for l in lines[1:] if l and not l.startswith(('Please file', '#', 'http'))), '')
     plugin = re.search(r'\(package:(\w+)/', raw)
     where = f"; in analyzer plugin package:{plugin.group(1)}" if plugin and 'plugin' in raw.lower() else ''
@@ -556,9 +561,10 @@ def cmd_audit(root, files, out, maxn):
     """Regroup scan.sh findings in the suite's group format. In diff mode (files != '-') keep only
     hits in changed files; project-wide absence checks ("MISSING: ...") are left to a full run."""
     try:
-        data = json.load(open(out, errors='replace'))
-        findings = data.get('findings', [])
-    except (OSError, ValueError, AttributeError):
+        findings = json.load(open(out, errors='replace'))['findings']
+        if not all(isinstance(f, dict) for f in findings):
+            raise ValueError('findings is not a list of objects')
+    except (OSError, ValueError, KeyError, TypeError):
         print("  could not parse scan.sh --json output")
         return
     scope = None if files == '-' else set(read_scope(files))
@@ -668,7 +674,7 @@ def cmd_summary(secdir, scope, ci, fail_on, rc, mode=''):
             total = int(m.group(1)) if m else 0
             note = 'one Mechanical finding: `dart fix --apply`' if total else ''
         elif key == 'analyzer':
-            m = re.search(r'^  (\d+ error.*|\d+ warning.*|\d+ info.*)$', '\n'.join(lines), re.M)
+            m = re.search(r'^  (\d+ error.*|\d+ warning.*|\d+ info.*|analyzer crashed.*)$', '\n'.join(lines), re.M)
             note = m.group(1) if m else ''
             cm = re.search(r'^  collapsed: (\d+) error', '\n'.join(lines), re.M)
             if cm:
@@ -680,7 +686,7 @@ def cmd_summary(secdir, scope, ci, fail_on, rc, mode=''):
             m = re.search(r'summary: (\d+ new, \d+ baselined)', '\n'.join(lines))
             prof = re.search(r'^  presentation: (\S+)', '\n'.join(lines), re.M)
             note = '; '.join(x for x in (('profile ' + prof.group(1)) if prof else '', m.group(1) if m else '') if x)
-        rows.append((label, str(total), note))
+        rows.append((label, '–' if note.startswith('analyzer crashed') else str(total), note))
         if key != 'candidates':
             for g in groups:
                 g['src'] = SECTION_RANK.get(key, 17)
@@ -1106,12 +1112,14 @@ def cmd_compact(path):
             sections.append(cur)
         elif cur is not None:
             cur[1].append(line)
-    out, gaps, absent, n_groups, analyzed = [], [], [], 0, False
+    out, gaps, absent, n_groups, analyzed, audited = [], [], [], 0, False, None
     for head, body in sections:
         name = head[3:].split(' (')[0].strip()
         gap = section_gap(head, name, body)
         if gap:
             gaps.append('  %s: %s' % (name, gap))
+        if name.startswith('SECURITY AUDIT'):
+            audited = next((m.group(1) for m in (re.match(r'  ([1-9]\d*) candidate\(s\)', l) for l in body) if m), None)
         if any(name.startswith(k) for k in COMPACT_SKIP):
             continue
         if head.endswith('not installed)'):
@@ -1142,6 +1150,8 @@ def cmd_compact(path):
         print('== FINDINGS: none at low or above in the checkers that ran')
     else:
         print('== FINDINGS: none at low or above in any checker' + (' (analyzer clean)' if analyzed else ''))
+    if audited:
+        print("  (not listed here: %s candidate(s) from flutter-security-audit's scan.sh; the full report has them)" % audited)
     if absent:
         print('  (skill not installed, so not checked: %s)' % ', '.join(absent))
 

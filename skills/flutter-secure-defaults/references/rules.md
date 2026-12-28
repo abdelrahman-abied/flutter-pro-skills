@@ -162,11 +162,12 @@ database check is skipped when `sqlcipher_flutter_libs`/`sqflite_sqlcipher`
 is a dependency or a `PRAGMA key` exists. Database hits are reported once
 per file.
 **Not reported.** An HTTP PUT: it sends the value, it doesn't store it. The
-receiver is `dio` or `http`, a client, API or service whose first argument is a
-path or a URL (`_client.put('user/password', …)`, `api.put(Endpoints.password, …)`),
-or the call has a `data:`, `body:` or `headers:` argument. A receiver named like a
-store (`cache`, `box`, `prefs`) or declared as a Hive box is always checked, and
-so is `client.put('access_token', …)`, because its key isn't a path.
+receiver is `dio` or `http`, a client or API whose first argument is a path or a
+URL (`_client.put('user/password', …)`, `api.put(Endpoints.password, …)`), or the
+call has a `data:`, `body:` or `headers:` argument. A receiver named like a store
+(`cache`, `box`, `prefs`, `preferencesService`) or declared as a Hive box is
+always checked, and so is `client.put('access_token', …)`, because its key isn't
+a path.
 **False positives.** A key named like a token that holds something else
 (`'token_expiry'` and `'last_refresh'` are already skipped). A hashed PIN
 column (still crackable offline for short PINs, so keep it Medium at least).
@@ -195,8 +196,8 @@ final user = await ref.read(getProfileProvider)();
 **Fix** per pattern: the note carries the profile's placement (see
 `secure-defaults-by-layer.md`).
 **Not reported.** The word as text, such as `Text('Authorization')` or a list of
-section titles. The string has to be a map key, an index or a header call's
-argument.
+section titles. The string has to be a map key, an index, a `header…:` argument,
+or the argument of a header call (`headers.set(…)`, `buildHeader('Authorization', t)`).
 **False positives.** A composition-root file that wires the client, when it
 is misclassified (move it under `core/network/` or suppress it with a reason).
 
@@ -280,8 +281,13 @@ dio.interceptors.addAll([if (kDebugMode) CurlInterceptor(), LogInterceptor()]);
 
 **False positives.** A guard the checker doesn't recognise (a custom
 `if (env.verbose)` flag). Recognised flags are `kDebugMode`, `!kReleaseMode`,
-`kProfileMode`, `assert`, and names like `isDebug*`, `isDev*`, `devMode`,
-`enableLog*`, `config.log*`, `Flavor.dev`. Suppress with the reason.
+`kProfileMode`, `assert`, `Flavor.dev`, and names made only of debug, release or
+log words: `isDebug`, `devMode`, `!isProduction`, `enableLogs`, `config.logHttp`.
+Suppress with the reason.
+**Not a guard, so reported:** a name with another word in it
+(`enableAuditLog`, `showCallLogs`), any remote-config flag, because it can be
+switched on in production, and a null default that means "not production"
+(`!(config?.isProd ?? false)`): until the config loads, release builds log too.
 
 ## SEC-006 accept-any-certificate
 

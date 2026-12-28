@@ -1008,18 +1008,15 @@ class Checker(object):
             if hit:
                 self.add(df, 'A11Y-007', mm.start(), df.snippet(mm.start(), e),
                          note='`%s` becomes the semantic label' % hit)
-        for mm in re.finditer(r'\b(?:SemanticsService\s*\.\s*(announce)|(?:SemanticsService\s*\.\s*)?sendAnnouncement)'
+        for mm in re.finditer(r'\b(?:SemanticsService\s*\.\s*announce|(?:SemanticsService\s*\.\s*)?sendAnnouncement)'
                               r'\s*\(', df.masked):
             po = mm.end() - 1
             pc = df.parens.get(po)
             if pc is None:
                 continue
-            args = [a for a in split_args(df, po)[0] if not a[0]]
-            if not args:
-                continue
-            # announce(message, …), sendAnnouncement(view, message, …), or a helper's sendAnnouncement(message)
-            arg = args[0] if mm.group(1) or len(args) == 1 else args[1]
-            hit = self._secret_expr(df, arg[1], arg[2])
+            # announce(message, …), sendAnnouncement(view, message, …), or a helper with its own order
+            hits = [self._secret_expr(df, s, e) for name, s, e in split_args(df, po)[0] if not name]
+            hit = next((h for h in hits if h), None)
             if hit:
                 fix = SECRET_ANNOUNCE_FIX.get(self.profile, '')
                 self.add(df, 'A11Y-007', mm.start(), df.snippet(mm.start(), pc + 1),

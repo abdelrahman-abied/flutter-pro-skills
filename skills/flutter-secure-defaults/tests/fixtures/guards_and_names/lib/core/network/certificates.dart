@@ -18,6 +18,7 @@ void certificates(HttpClient client, Set<String> pins) {
     return true;
   };
   client.badCertificateCallback = ((cert, host, port) => true); // expect: SEC-006
+  client.badCertificateCallback = pins.isEmpty ? null : (cert, host, port) => true; // expect: SEC-006
   // These decide, so they are not reported.
   client.badCertificateCallback = (cert, host, port) {
     debugPrint('Checking $host');

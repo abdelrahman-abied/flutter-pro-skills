@@ -215,6 +215,8 @@ with open(sys.argv[1], 'w') as f:
     f.write('void g(int x, String token) {\n  if (x == 0) { a(); }\n')
     f.write(''.join('  else if (x == %d) { print(token); }\n' % i for i in range(1000)) + '}\n')
     f.write('void h(String token) {\n  if (%skDebugMode) print(token);\n}\n' % ('!' * 3000))
+    f.write('void i(Flavor flavor, String token) {\n  switch (flavor) {\n' + '    case Flavor.dev:\n' * 3000 + '      print(token);\n  }\n}\n')
+    f.write('void j(String token) {\n' + ''.join("  store%d.put('access_token', token);\n" % i for i in range(3000)) + '}\n')
 PY
 python3 -I - "$CHECK" "$TMP/big" "$TMP/big.json" <<'PY' && pass "a 5,000-function file is checked in linear time" || bad "a large file is slow or crashes the checker"
 import subprocess, sys

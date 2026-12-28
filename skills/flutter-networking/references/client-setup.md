@@ -38,14 +38,19 @@ it on dispose. Remote sources read it; nothing in presentation does.
 @Riverpod(keepAlive: true)
 Dio apiClient(Ref ref) {
   final config = ref.watch(appConfigProvider);
-  final dio = Dio(BaseOptions(
-    baseUrl: config.apiBaseUrl,
+  final options = BaseOptions(
+    baseUrl: config.apiBaseUrl.toString(),
     connectTimeout: const Duration(seconds: 10),
     receiveTimeout: const Duration(seconds: 20),
     sendTimeout: const Duration(seconds: 20),      // uploads; not applied to GET
-  ));
+  );
+  final dio = Dio(options);
   dio.interceptors.addAll([
-    AuthInterceptor(ref.watch(tokenStoreProvider)),  // flutter-secure-defaults
+    AuthInterceptor(                                 // flutter-secure-defaults, secure-defaults-by-layer.md §1.2
+      ref.watch(tokenSourceProvider),
+      refreshClient: Dio(options)..httpClientAdapter = dio.httpClientAdapter,
+      onSignedOut: () => ref.read(authProvider.notifier).signOut(),
+    ),
     RetryInterceptor(dio),                           // requests.md §3
     if (kDebugMode) LogInterceptor(requestHeader: false, requestBody: false, responseBody: false),
   ]);

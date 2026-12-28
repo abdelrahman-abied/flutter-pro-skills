@@ -42,24 +42,58 @@ final class TokenStorage {
   static const _accessKey = 'access_token';   // a key *name*, not a secret
   static const _refreshKey = 'refresh_token';
 
+  // Static, because every instance writes the same two keys.
+  static int _session = 0;
+  static Future<void> _lastWrite = Future.value();
+
   final FlutterSecureStorage _secure;
+
+  /// Changes at every sign-in and sign-out, so a late answer can tell that its session is over.
+  int get session => _session;
 
   Future<String?> readAccess() => _secure.read(key: _accessKey);
   Future<String?> readRefresh() => _secure.read(key: _refreshKey);
 
-  Future<void> save({required String access, required String refresh}) async {
+  /// Starts a session, at sign-in.
+  Future<void> save({required String access, required String refresh}) {
+    _session++;
+    return _inTurn(() => _write(access, refresh));
+  }
+
+  /// Stores refreshed tokens, unless [session] ended while the refresh was running.
+  Future<bool> replace({required int session, required String access, required String refresh}) =>
+      _inTurn(() async {
+        if (session != _session) return false;
+        await _write(access, refresh);
+        return true;
+      });
+
+  /// Ends the session. Only the tokens: other secrets, such as a database key, may share this storage.
+  Future<void> clear() {
+    _session++;
+    return _inTurn(() async {
+      await _secure.delete(key: _accessKey);
+      await _secure.delete(key: _refreshKey);
+    });
+  }
+
+  /// Empties the storage. For the first launch after an install (§1.4).
+  Future<void> wipe() {
+    _session++;
+    return _inTurn(() => _secure.deleteAll());
+  }
+
+  Future<void> _write(String access, String refresh) async {
     await _secure.write(key: _accessKey, value: access);
     await _secure.write(key: _refreshKey, value: refresh);
   }
 
-  /// Ends the session. Only the tokens: other secrets, such as a database key, may share this storage.
-  Future<void> clear() async {
-    await _secure.delete(key: _accessKey);
-    await _secure.delete(key: _refreshKey);
+  /// One write at a time: a sign-out can't fall between the two writes of a refresh.
+  Future<T> _inTurn<T>(Future<T> Function() write) {
+    final done = _lastWrite.then((_) => write());
+    _lastWrite = done.then((_) {}, onError: (Object _) {});
+    return done;
   }
-
-  /// Empties the storage. For the first launch after an install (§1.4).
-  Future<void> wipe() => _secure.deleteAll();
 }
 
 const secureStorage = FlutterSecureStorage(
@@ -78,41 +112,54 @@ const secureStorage = FlutterSecureStorage(
 ### 1.2 The auth interceptor: header plus single-flight refresh
 
 ```dart
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 
-final class AuthInterceptor extends QueuedInterceptor {
+final class AuthInterceptor extends Interceptor {
   AuthInterceptor(this._tokens, {required Dio refreshClient, required this.onSignedOut})
       : _refreshClient = refreshClient;
 
   final TokenStorage _tokens;
-  final Dio _refreshClient;              // a second Dio WITHOUT this interceptor
-  final Future<void> Function() onSignedOut;
-  Future<String?>? _refreshing;          // the refresh in flight, shared by everyone who needs it
+  final Dio _refreshClient;              // a second Dio for the same API, WITHOUT this interceptor
+  final void Function() onSignedOut;
+  Future<String?>? _refreshing;          // the refresh in flight, shared by every 401 that needs it
 
   @override
   Future<void> onRequest(RequestOptions options, RequestInterceptorHandler handler) async {
-    final access = await _tokens.readAccess();
-    if (access != null) options.headers['Authorization'] = 'Bearer $access';
+    try {
+      // Only our API gets the token: a request may have an absolute URL to another host.
+      if (options.uri.origin == Uri.parse(_refreshClient.options.baseUrl).origin) {
+        final session = _tokens.session;
+        final access = await _tokens.readAccess();
+        if (access != null) {
+          options.headers['Authorization'] = 'Bearer $access';
+          options.extra['auth_session'] = session;
+        }
+      }
+    } on Object catch (e) {
+      return handler.reject(DioException(requestOptions: options, error: e));
+    }
     handler.next(options);
   }
 
   @override
   Future<void> onError(DioException err, ErrorInterceptorHandler handler) async {
     final request = err.requestOptions;
-    final retried = request.extra['auth_retried'] == true;
-    if (err.response?.statusCode != 401 || retried) return handler.next(err);
-
-    String? access;
-    try {
-      // A stored token that isn't the one this request sent: an earlier 401 already refreshed it.
-      access = await _tokens.readAccess();
-      if (access == null || request.headers['Authorization'] == 'Bearer $access') {
-        access = await (_refreshing ??= _refresh().whenComplete(() => _refreshing = null));
-      }
-    } on DioException catch (e) {
-      return handler.next(e);            // an outage, not the 401: the session stays
+    final session = request.extra['auth_session'];
+    bool isOver() => session != _tokens.session;   // sent without our token, or before a sign-out
+    if (err.response?.statusCode != 401 || request.extra['auth_retried'] == true || isOver()) {
+      return handler.next(err);
     }
-    if (access == null) return handler.next(err);
+
+    final String? access;
+    try {
+      access = await (_refreshing ??= _newAccess(request).whenComplete(() => _refreshing = null));
+    } on Object catch (e) {
+      return handler.next(_outage(request, e));    // the session stays
+    }
+    // A stream can't be read twice, so its request can't be sent again.
+    if (access == null || isOver() || request.data is Stream) return handler.next(err);
 
     final body = request.data;
     request
@@ -126,62 +173,75 @@ final class AuthInterceptor extends QueuedInterceptor {
     }
   }
 
-  /// The new access token, or null when there is no session to refresh. Throws when the server can't answer.
-  Future<String?> _refresh() async {
+  /// The access token to retry with, or null when the session is over. Throws when the server can't answer.
+  Future<String?> _newAccess(RequestOptions request) async {
+    final session = _tokens.session;
+    final stored = await _tokens.readAccess();
+    // A stored token that isn't the one this request sent: an earlier 401 already refreshed it.
+    if (stored == null || request.headers['Authorization'] != 'Bearer $stored') return stored;
+
     final sent = await _tokens.readRefresh();
     if (sent == null) return null;
+    final Response<Map<String, dynamic>> res;
     try {
-      final res = await _refreshClient.post<Map<String, dynamic>>(
-        '/auth/refresh',
-        data: {'refresh_token': sent},
-      );
-      final (access, next) = _parseTokens(res.data);
-      if (await _tokens.readRefresh() != sent) return null;   // signed out meanwhile: keep it that way
-      await _tokens.save(access: access, refresh: next);
-      return access;
+      res = await _refreshClient.post('/auth/refresh', data: {'refresh_token': sent});
     } on DioException catch (e) {
       // Only the server's refusal ends the session (400 is OAuth's invalid_grant).
       if (e.response?.statusCode case 400 || 401 || 403) {
-        if (await _tokens.readRefresh() == sent) {
+        if (session == _tokens.session) {
           await _tokens.clear();
-          await onSignedOut();
+          scheduleMicrotask(onSignedOut);
         }
         return null;
       }
-      throw _unavailable(e.type, e.error);
-    } on FormatException catch (e) {
-      throw _unavailable(DioExceptionType.unknown, e);
+      rethrow;
     }
+    final (access, refresh) = switch (res.data) {
+      {'access_token': final String a, 'refresh_token': final String r} => (a, r),
+      {'access_token': final String a} => (a, sent),   // OAuth: without a new one, the old one stays valid
+      _ => throw const FormatException('refresh response without tokens'),
+    };
+    final stays = await _tokens.replace(session: session, access: access, refresh: refresh);
+    return stays ? access : null;
   }
 
-  /// A new error, because the original one carries the refresh token in its request.
-  DioException _unavailable(DioExceptionType type, Object? error) => DioException(
-        requestOptions: RequestOptions(path: '/auth/refresh'),
-        type: type,
-        error: error,
-        message: 'token refresh failed',
-      );
-
-  (String, String) _parseTokens(Map<String, dynamic>? body) => switch (body) {
-        {'access_token': final String a, 'refresh_token': final String r} => (a, r),
-        _ => throw const FormatException('refresh response without tokens'),
-      };
+  /// The failed refresh as an error of the caller's own request. Built anew, because the refresh call's error
+  /// holds the refresh token, and a parse error quotes the body.
+  DioException _outage(RequestOptions request, Object e) {
+    if (e is! DioException) return DioException(requestOptions: request, error: e, message: 'token refresh failed');
+    final status = e.type == DioExceptionType.badResponse ? e.response?.statusCode : null;
+    return DioException(
+      requestOptions: request,
+      type: e.type,
+      error: e.error is FormatException ? null : e.error,
+      message: 'token refresh failed',
+      response: status == null
+          ? null
+          : Response<Object?>(
+              requestOptions: request,
+              statusCode: status,
+              // dio.download() reads the body of a failed response.
+              data: request.responseType == ResponseType.stream ? ResponseBody.fromString('', status) : null,
+            ),
+    );
+  }
 }
 ```
 
 Why each detail matters:
-- **`QueuedInterceptor` plus the token comparison** make the refresh
-  single-flight. The queue only runs the handlers one at a time: without the
-  comparison, five parallel 401s still cause five refreshes, one after the
-  other. With it, the first one refreshes and the rest replay with the new
-  token. With a plain `Interceptor` they race, and rotating refresh tokens log
-  the user out (the second refresh uses a token the first one already revoked).
-- **The shared `_refreshing` future** covers cancelled requests. When the user
-  leaves the screen, dio cancels the active request and starts the next one in
-  the queue while the refresh is still running. That one has to join the
-  refresh, not start a second one with the same token.
+- **One shared refresh.** `_refreshing` holds the refresh in flight, and every
+  401 that arrives meanwhile awaits it. A 401 that arrives later finds a stored
+  token that isn't the one it sent, and is replayed with it. Without both, five
+  parallel 401s cause five refreshes, and rotating refresh tokens log the user
+  out (the second refresh uses a token the first one already revoked).
+- **An `Interceptor`, not a `QueuedInterceptor`.** The queue doesn't merge
+  refreshes: it runs the 401s one after the other. So five retries, or five
+  timeouts of a slow refresh, add up, and a call to the same client from
+  `onSignedOut` can wait for itself.
 - **A second client for the refresh call.** If the refresh call itself goes
-  through `AuthInterceptor`, a 401 on refresh recurses.
+  through `AuthInterceptor`, a 401 on refresh recurses. Give it the main
+  client's `httpClientAdapter`, or the refresh and the retries skip its
+  certificate pinning.
 - **One retry** (`auth_retried`). A server that keeps answering 401 must not
   loop.
 - **The retry has its own `try`.** A 500 or a timeout on the replayed request
@@ -189,16 +249,17 @@ Why each detail matters:
 - **Sign-out only when the server refuses the refresh token** (400, 401, 403).
   A timeout, a lost connection or a 5xx says nothing about the token: the
   request fails with that error (not with the 401, which error mapping may read
-  as "signed out"), the session stays, and the next 401 tries again. Waiting
-  requests try one after the other, so give the refresh client short timeouts.
+  as "signed out"), the session stays, and the next 401 tries again.
 - **Clear the refused tokens, then call `onSignedOut`**, the callback the
-  session owner provides (the interceptor doesn't know about UI). The other
-  queued 401s then find no refresh token and stop, so the user is signed out
-  once, not once per request.
-- **Read the stored refresh token again before saving or clearing.** If the user
-  signed out during the refresh, saving would sign them back in.
-- The pattern-matched `_parseTokens` validates the response shape at the
-  boundary instead of `as String` casts that throw `TypeError` deep inside.
+  session owner provides (the interceptor doesn't know about UI). It runs once,
+  not once per request, and the interceptor doesn't wait for it. Make it the
+  same wipe as a sign-out by hand (§1.4): user data and cookies have to go too.
+- **`session` ties a request to the user who sent it.** If the user signs out
+  during the refresh, `replace` doesn't sign them back in. If someone else signs
+  in, the first user's waiting requests end with their 401 instead of running
+  with the second user's token.
+- The pattern-matched response validates the shape at the boundary instead of
+  `as String` casts that throw `TypeError` deep inside.
 
 ### 1.3 Session state: who, not how
 
@@ -293,8 +354,8 @@ Dio dio(Ref ref) {
   final dio = Dio(options);
   dio.interceptors.add(AuthInterceptor(
     ref.watch(tokenSourceProvider),
-    refreshClient: Dio(options),
-    onSignedOut: () async => ref.read(authProvider.notifier).signedOutRemotely(),
+    refreshClient: Dio(options)..httpClientAdapter = dio.httpClientAdapter,   // the same pinning and proxy
+    onSignedOut: () => ref.read(authProvider.notifier).signOut(),             // the same wipe
   ));
   if (kDebugMode) dio.interceptors.add(LogInterceptor(requestHeader: false));
   return dio;
@@ -321,8 +382,6 @@ class AuthNotifier extends _$AuthNotifier {
     ref.invalidate(profileProvider);                    // drop every user-scoped provider
     state = const AuthSignedOut();
   }
-
-  void signedOutRemotely() => state = const AuthSignedOut();
 }
 ```
 
@@ -540,7 +599,8 @@ logout, `ref.invalidate` the user-scoped providers. Never declare
 - [ ] Exactly one class touches secure storage for credentials, and it's in the data layer.
 - [ ] Exactly one place adds `Authorization`: an interceptor, request modifier or client wrapper.
 - [ ] Refresh is single-flight, uses a client without the auth interceptor, retries once, and signs out only when the server refuses the refresh token.
+- [ ] The token goes only to the API's own host, and a request is never replayed for another user.
 - [ ] No state, notifier, bloc, view model, controller or provider field holds a token.
-- [ ] Logout clears credentials first, then user data, cookies, SDK sessions and user-scoped state.
+- [ ] Logout, by hand or by a refused refresh, clears credentials first, then user data, cookies, SDK sessions and user-scoped state.
 - [ ] iOS clears the Keychain on the first launch after install.
 - [ ] Observers and loggers (`ProviderObserver`, `BlocObserver`, Dio loggers) print nothing auth-related in release.

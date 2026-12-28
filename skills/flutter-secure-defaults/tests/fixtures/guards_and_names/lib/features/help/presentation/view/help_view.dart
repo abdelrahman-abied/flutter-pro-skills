@@ -26,3 +26,12 @@ class HelpView extends StatelessWidget {
     h.set('Authorization', token); // expect: SEC-002
   }
 }
+
+// Constructors and helpers that build a header, not widgets.
+class Headers {
+  Object header(String token) => Header('Authorization', token); // expect: SEC-002
+  Object built(String token) => buildHeader('Authorization', token); // expect: SEC-002
+  Object apiKey(String token) => ApiKeyAuth('X-Api-Key', token); // expect: SEC-002
+  Object link(String token) => AuthLink(getToken: () => token, headerKey: 'Authorization'); // expect: SEC-002
+  Object map(String token) => Map.fromIterables(['Authorization'], [token]); // expect: SEC-002
+}

@@ -1960,10 +1960,19 @@ views never call `FirebaseFirestore.instance`.
   error even with exit 0. In `--ci` mode, exit 1 from `arch_check.py` counts as
   violations only with its `ci: fail` line, because python3 also exits 1 when a
   script raises; otherwise CI RESULT says `architecture: ERROR` and still exits 1.
+  The architecture report also needs its `== ARCHITECTURE VIOLATIONS` section, and
+  `scan.sh --json` a `findings` list of objects.
   `dart analyze` must exit 0 to 3, and above 0 only with issues in its output.
-  Anything else is `analyzer crashed (…)` and isn't counted in CI.
+  Anything else is `analyzer crashed (…)`, isn't counted in CI and shows `–` in
+  the step summary. Its stderr is kept apart, so a note such as "Waiting for
+  another flutter command" isn't a crash.
+- **`--diff <ref>` needs a ref that git can find.** Otherwise `review.sh` prints
+  git's message and exits 2. It used to say "No Dart files in scope" and exit 0,
+  so a shallow clone in CI passed without a review.
 - **The rest of the compact answer.** Skills that aren't installed get one line.
-  An empty scope says that nothing was checked. When review.sh itself fails
+  An empty scope says that nothing was checked. Candidates from
+  `flutter-security-audit` aren't listed, and a line says how many there are.
+  When review.sh itself fails
   (exit 2), its message is printed and the code is passed on. In the full report,
   a failed section also shows the end of stderr, where the exception is. The
   other sections and exit codes are unchanged.
@@ -1971,6 +1980,8 @@ views never call `FirebaseFirestore.instance`.
   negation, `&&`/`||`, `else`, ternaries, flavor checks, early returns and the
   scope of a collection `if` count. Names are compared word by word and never
   inside strings, and an unknown value isn't a guard, so a doubt is reported.
+  A flag name counts only when all its words are about debug, release or logging
+  (`enableLogs`, not `enableAuditLog`), and a remote-config flag never does.
   Each bracket of a file is read once, so the time stays linear. Rule IDs,
   severities and the JSON are unchanged.
 - **Reference code that carries a security or crash guarantee is run by a
@@ -1982,7 +1993,8 @@ views never call `FirebaseFirestore.instance`.
 - **Renamed or removed APIs stay out of the text.** `tests/validate_skills.py`
   has an `OUTDATED` list (pattern, replacement) that it checks in every skill's
   markdown. A line that names the old API to explain the change is allowed when
-  it also says "deprecated", "older", "removed", "renamed" or "Riverpod 2".
+  it, or the line before or after it, says "deprecated", "older", "removed",
+  "renamed" or "Riverpod 2".
 - **Descriptions are at most 500 characters** (§2; `validate_skills.py` warns
   above that). All 21 went from 18,624 to 9,857 characters. In a blind check with
   75 requests (one model, one run per version), unneeded skill loads went from

@@ -12,12 +12,16 @@ breaking change.
 - **The reference `AuthInterceptor` (flutter-secure-defaults).** It refreshed
   once per failed request: `QueuedInterceptor` runs parallel 401s in turn, but
   doesn't merge them. It also signed the user out when the retried request
-  failed, or when the refresh timed out or got a 5xx. It now compares the token
-  that was sent with the stored one, gives the retry its own `try`, and signs
-  out (once, with the tokens cleared) only when the server refuses the refresh
-  token. An outage reaches the caller as an outage, not as a 401. Cancelled
-  requests, a sign-out during the refresh, uploads and `get<String>` work too.
-  **If you copied the old version, update it.**
+  failed, or when the refresh timed out or got a 5xx. It is now a plain
+  `Interceptor` in which parallel 401s wait for one shared refresh. It compares
+  the token that was sent with the stored one, gives the retry its own `try`, and
+  signs out (once, with the tokens cleared) only when the server refuses the
+  refresh token. An outage reaches the caller as an outage, not as a 401. The
+  token goes only to the API's own host, a request that waited is never sent as
+  the next user, and signing out during a refresh stays signed out. Cancelled
+  requests, uploads, downloads and `get<String>` work too.
+  **If you copied the old version, update it**, together with `TokenStorage`,
+  which has new `session` and `replace()` members.
 - **The reference `TokenStorage.clear()`** deletes the two tokens instead of
   everything in secure storage, which could hold a database key. `wipe()` is for
   the first launch after an install.
@@ -26,11 +30,15 @@ breaking change.
 - **`review.sh --findings-only` no longer calls a crashed checker clean.** It
   starts with a `NOT CHECKED` section that names each checker or analyzer that
   crashed or didn't run, with the error. That includes `dart analyze` dying
-  without output, a checker that prints no report, and an `arch_check.py` that
-  raises in `--ci` mode, which used to look like a violation.
+  without output, a checker that prints no report or half of one, and an
+  `arch_check.py` that raises in `--ci` mode, which used to look like a violation.
+- **`review.sh --diff <ref>` with a ref that git can't find** exits 2 with git's
+  message. It said "No Dart files in scope" and exited 0, so a shallow clone in CI
+  passed without a review.
 - **Missed before, reported now:**
   - SEC-005: an HTTP logger under `if (!kDebugMode)`, or after an
-    `if (kDebugMode)` element in the same list. SEC-004, 006 and 011 use the
+    `if (kDebugMode)` element in the same list, or behind a
+    remote-config flag such as `remoteConfig.enableLogs`. SEC-004, 006 and 011 use the
     same guard logic, which also stops counting `config.loginEnabled` as a log
     flag and `flavor == Flavor.prodEu` as a debug flavor;
   - SEC-006: a certificate callback that does something else before
