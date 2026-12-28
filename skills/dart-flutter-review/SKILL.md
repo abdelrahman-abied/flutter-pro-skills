@@ -4,7 +4,7 @@ description: Review, audit or sanity-check Dart/Flutter code, a diff, branch, PR
 license: MIT
 metadata:
   author: abdelrahman-abied
-  version: "1.8.2"
+  version: "1.8.3"
   suite: flutter-pro-skills
 ---
 

@@ -5,7 +5,9 @@ All notable changes to this project are documented here. The project follows
 `SEC-0xx`, …) are part of the public contract: renaming or removing one is a
 breaking change.
 
-## [Unreleased]
+## [1.8.3] - 2026-12-28
+
+The checkers read Dart primary constructors, and CI runs the tests that need Dart.
 
 ### Fixed
 
@@ -38,6 +40,10 @@ breaking change.
   - the async username check survives closing the form, and a 422 whose body isn't
     the expected JSON no longer throws a `TypeError` (flutter-forms);
   - mvc.md said that the import rules skip get_cli controllers. They don't.
+
+### Changed
+
+- Every skill is versioned 1.8.3.
 
 ### Added
 

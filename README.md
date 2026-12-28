@@ -32,7 +32,7 @@ that is clean and secure by default, judged by your app's own architecture.**
     performance, persistence, networking, Firebase (incl. security rules),
     platform integration, design system, adaptive layout, accessibility,
     release (flavors, signing, store, CI), and review heuristics.
-  - All of them use stdlib Python and have about 2,250 regression tests.
+  - All of them use stdlib Python and have about 2,450 regression tests.
   - They are calibrated on real open-source apps: Flutter's Compass sample,
     the bloc and riverpod examples, lichess, immich, Wonderous, the drift
     examples and others.

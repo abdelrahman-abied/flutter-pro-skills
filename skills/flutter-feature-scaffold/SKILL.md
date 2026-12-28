@@ -4,7 +4,7 @@ description: Scaffold a new Flutter feature, module or data-backed screen with a
 license: MIT
 metadata:
   author: abdelrahman-abied
-  version: "1.8.2"
+  version: "1.8.3"
   suite: flutter-pro-skills
 ---
 

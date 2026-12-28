@@ -4,7 +4,7 @@ description: Design, write and review error handling in Flutter and Dart, placed
 license: MIT
 metadata:
   author: abdelrahman-abied
-  version: "1.8.2"
+  version: "1.8.3"
   suite: flutter-pro-skills
 ---
 

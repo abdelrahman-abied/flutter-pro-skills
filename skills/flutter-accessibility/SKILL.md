@@ -4,7 +4,7 @@ description: Write and review accessible Flutter UI - semantics and labels, icon
 license: MIT
 metadata:
   author: abdelrahman-abied
-  version: "1.8.2"
+  version: "1.8.3"
   suite: flutter-pro-skills
 ---
 

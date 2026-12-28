@@ -4,7 +4,7 @@ description: Write and review Firebase in Flutter, secure by default and placed 
 license: MIT
 metadata:
   author: abdelrahman-abied
-  version: "1.8.2"
+  version: "1.8.3"
   suite: flutter-pro-skills
 ---
 

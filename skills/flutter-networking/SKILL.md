@@ -4,7 +4,7 @@ description: Write and review the API layer of Flutter and Dart apps - one confi
 license: MIT
 metadata:
   author: abdelrahman-abied
-  version: "1.8.2"
+  version: "1.8.3"
   suite: flutter-pro-skills
 ---
 

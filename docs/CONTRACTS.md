@@ -2005,7 +2005,7 @@ views never call `FirebaseFirestore.instance`.
   stays on the device, additions to an existing feature, and setState/MVC apps.
   The script is unchanged.
 
-## 45. Unreleased: primary constructors, and Dart in CI
+## 45. v1.8.3 as built: primary constructors, and Dart in CI
 
 - **How a class declares its constructor doesn't change a report.**
   `class const V({super.key, required final int x}) extends StatelessWidget {`
