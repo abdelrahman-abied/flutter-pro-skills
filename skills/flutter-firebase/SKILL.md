@@ -1,6 +1,6 @@
 ---
 name: flutter-firebase
-description: Write and review Firebase in Flutter, secure by default and placed by the app's architecture (MVN, MVVM, Bloc, Clean, Provider, GetX, Riverpod). Covers awaited Firebase.initializeApp before runApp, FirebaseAuth behind a repository (authStateChanges as a domain stream), Firestore sources (withConverter, limit and pagination, listeners cancelled with the owner, transactions), security rules (deny by default, no test mode, signed-in is not authorised, emulator tests), App Check, FCM background handlers, Remote Config, debug-only emulators. Ships a FIRE checker for Dart and rules. Use it whenever code imports a Firebase package or edits firestore.rules or firebase.json. For tokens and logs load flutter-secure-defaults, crash reports flutter-error-handling, other APIs flutter-networking, caches flutter-persistence, permissions flutter-platform-integration, flavors flutter-release.
+description: Write and review Firebase in Flutter, secure by default and placed by the app's architecture - initializeApp, FirebaseAuth behind a repository, Firestore queries, listeners and transactions, security rules, App Check, FCM push messages, Remote Config, emulators. Use it when someone adds Firebase to an app, or code imports a Firebase package or edits firestore.rules or firebase.json. Includes a FIRE checker for Dart and rules. For crash reports use flutter-error-handling.
 license: MIT
 metadata:
   author: abdelrahman-abied

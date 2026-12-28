@@ -1,6 +1,6 @@
 ---
 name: flutter-adaptive-layout
-description: Write and review Flutter layouts that adapt to phones, tablets, foldables, desktop windows and the web, placed by the app's architecture. Covers size-class tokens defined once, LayoutBuilder vs MediaQuery.sizeOf, bar, rail or drawer by width, list-detail that survives a resize, foldables, no app-wide orientation lock, safe areas, hover, focus, shortcuts, mouse scrolling, context menus, SelectionArea, defaultTargetPlatform and .adaptive widgets (dart io Platform in UI throws on the web), desktop minimum window size, size-class tests. Ships an ADAPT checker. Use it when a screen must fit more than one size or platform, or someone says tablet, iPad, foldable, desktop, responsive or breakpoint. For shells and routes load flutter-navigation, for tokens flutter-design-system, for text scale flutter-accessibility, for list cost flutter-performance, for native code flutter-platform-integration.
+description: Flutter layouts that adapt to phones, tablets, foldables, desktop windows and the web - size classes, LayoutBuilder vs MediaQuery.sizeOf, bar, rail or drawer by width, list-detail, safe areas, orientation, hover, shortcuts and mouse input. Use it when a screen must fit more than one size or platform, or someone says tablet, iPad, foldable, desktop, responsive or breakpoint. Includes an ADAPT checker. For routes and tab shells use flutter-navigation.
 license: MIT
 metadata:
   author: abdelrahman-abied

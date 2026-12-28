@@ -1,6 +1,6 @@
 ---
 name: flutter-error-handling
-description: Design, write and review error handling in Flutter and Dart apps so failures flow through the project's own architecture. Sources throw transport exceptions, repositories map them to typed failures or a Result, and logic turns them into error state (MVN sealed XError, Bloc XFailure, MVVM Command error, Riverpod AsyncValue.error). The UI then shows user-safe messages and one-time snackbars. Covers try/catch, `on` clauses, rethrow, Error vs Exception, Result/Either vs exceptions, DioException mapping, retry, and global handlers (FlutterError.onError, PlatformDispatcher, runZonedGuarded, Crashlytics, Sentry). Includes a checker for swallowed catches, leaked transport errors and stuck loading. Use it whenever code catches, throws or reports errors, or when someone says "app crashes", "error not shown" or "spinner never stops", even if they never say "error handling".
+description: Design, write and review error handling in Flutter and Dart, placed by the app's architecture - typed failures or Result, DioException mapping, try/catch, rethrow, retry, user-safe messages and global handlers (FlutterError.onError, PlatformDispatcher, Crashlytics, Sentry). Use it when code catches, throws or reports errors, or someone says "app crashes", "error not shown" or "spinner never stops". Includes a checker for swallowed catches, leaked transport errors and stuck loading.
 license: MIT
 metadata:
   author: abdelrahman-abied

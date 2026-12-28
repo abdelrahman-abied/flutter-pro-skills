@@ -40,6 +40,15 @@ breaking change.
   `isSemantics`, where `ThemeMode` comes from, and which
   `GlobalMaterialLocalizations` to use with `material_ui`.
 
+### Changed
+
+- **Skill descriptions are about half as long** (18,624 to 9,852 characters for
+  all 21). Agents keep them in context on every turn. They also stopped claiming
+  ordinary edits, so a small change loads fewer skills.
+- **flutter-feature-scaffold says when not to scaffold:** static and local-only
+  screens (a theme setting got 17 files and an HTTP client), additions to an
+  existing feature, and setState or MVC apps.
+
 ### Added
 
 - Tests that extract the interceptor and the isolate listener from the

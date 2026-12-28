@@ -1,6 +1,6 @@
 ---
 name: flutter-persistence
-description: Write and review Flutter local persistence, clean and secure by default and placed by the app's own architecture. Covers choosing storage (Drift or sqflite for relational data, Hive, Isar or ObjectBox for objects, shared_preferences for small settings, flutter_secure_storage for secrets), caching (cache-aside, TTL, stale-while-revalidate, invalidation), offline-first sync with an outbox, conflict rules, idempotency keys, schema migrations with tests, transactions and watch() streams, and where sources and repositories sit in MVN, MVVM, Bloc, Clean, Provider, GetX and Riverpod. Secures data with bound SQL parameters, encryption at rest and a logout wipe, and ships a checker. Use it whenever code touches a database, cache, Hive box, table, migration, schemaVersion or offline mode, even if nobody says "persistence". For tokens load flutter-secure-defaults, for layers flutter-architecture.
+description: Write and review local storage in Flutter, placed by the app's architecture - choosing Drift, sqflite, Hive, Isar, ObjectBox or shared_preferences, caching and TTL, offline-first sync, schema migrations with tests, transactions, watch() streams, encryption and the logout wipe. Use it when code touches a database, cache, Hive box, table, migration, schemaVersion, saved preferences or offline mode. Includes a PERSIST checker. For tokens use flutter-secure-defaults.
 license: MIT
 metadata:
   author: abdelrahman-abied

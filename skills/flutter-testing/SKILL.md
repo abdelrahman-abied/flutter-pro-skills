@@ -1,6 +1,6 @@
 ---
 name: flutter-testing
-description: Plan, write and review Dart and Flutter tests the way the project's architecture needs them - which layer to test first and how (MVN use cases and notifiers with ProviderContainer overrides, MVVM view models over fake repositories, bloc_test for Bloc/Cubit, Clean Architecture use cases and repositories over fake sources), fakes vs mocks, widget tests, pump vs pumpAndSettle, fake_async, golden and integration tests. A bundled read-only script maps lib/ units to their tests, ranks untested code and flags smells (no assertions, real delays, real network, mocking the class under test). Use it whenever someone writes, reviews or audits tests (prefer it over a general code review when the code is tests), asks "what should I test", wants coverage or untested code found, tests a router redirect or a bloc, fights flaky tests, or asks about mocks, goldens, bloc_test or ProviderContainer.
+description: Plan, write and review Dart and Flutter tests the way the project's architecture needs them - what to test first, fakes vs mocks, ProviderContainer overrides, bloc_test, widget, golden and integration tests, pump vs pumpAndSettle, fake_async. Use it when someone writes or reviews tests (prefer it to a general review when the code is tests), asks "what should I test", wants coverage or untested code found, or fights flaky tests. Includes a script that ranks untested code and test smells.
 license: MIT
 metadata:
   author: abdelrahman-abied

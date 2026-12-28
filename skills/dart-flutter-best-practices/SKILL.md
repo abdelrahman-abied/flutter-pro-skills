@@ -1,6 +1,6 @@
 ---
 name: dart-flutter-best-practices
-description: Hub for writing idiomatic Dart and Flutter code - Effective Dart, the official lints, the language features your SDK allows and the project's own conventions, verified with `dart format` and `dart analyze`. Use it whenever you write or refactor general Dart code, a package or CLI, ask if code is idiomatic, or set up lints, `analysis_options.yaml` or formatting. When one concern dominates, load that specialist instead - `flutter-feature-scaffold`, `dart-naming`, `flutter-ui-practices`, `flutter-performance` (jank), `flutter-architecture`, `flutter-testing`, `flutter-error-handling`, `flutter-secure-defaults`, `flutter-navigation`, `flutter-forms`, `flutter-i18n`, `flutter-persistence`, `flutter-networking`, `flutter-firebase`, `flutter-platform-integration`, `flutter-design-system`, `flutter-adaptive-layout`, `flutter-accessibility`, `flutter-release`, `dart-flutter-review` (reviews).
+description: Idiomatic Dart and Flutter code - Effective Dart, the official lints, the language features your SDK allows and the project's own conventions, verified with dart format and dart analyze. Use it for general Dart code, a package or CLI, "is this idiomatic" questions, and setting up lints, analysis_options.yaml or formatting. When one concern dominates (architecture, widgets, names, tests, security), load that skill of the suite instead.
 license: MIT
 metadata:
   author: abdelrahman-abied
@@ -56,7 +56,7 @@ missing, say so and carry on with Effective Dart and this file.
 | Naming or renaming anything: classes, methods, booleans, files, providers, blocs, events | `dart-naming` | `../dart-naming/SKILL.md` |
 | Widgets, `State` lifecycle and `dispose`, `BuildContext` across `await`, `build()` cost, lists, theming, accessibility, widget tests | `flutter-ui-practices` | `../flutter-ui-practices/SKILL.md` |
 | Where code belongs: layers, folders, MVVM / MVN / Bloc / Clean Architecture / repositories, state management, anti-patterns | `flutter-architecture` | `../flutter-architecture/SKILL.md` |
-| Creating a new feature, screen or module in the project's own architecture (generates the files, dry run first) | `flutter-feature-scaffold` | `../flutter-feature-scaffold/SKILL.md` |
+| Creating a new feature, module or data-backed screen in the project's own architecture (generates the files, dry run first); not a static or local-only screen | `flutter-feature-scaffold` | `../flutter-feature-scaffold/SKILL.md` |
 | Writing or reviewing tests, what to test per layer, untested code, flaky tests, mocks vs fakes, goldens | `flutter-testing` | `../flutter-testing/SKILL.md` |
 | try/catch, exceptions vs `Result`, failures, error states, "spinner never stops", crash reporting, global handlers | `flutter-error-handling` | `../flutter-error-handling/SKILL.md` |
 | Reviewing, auditing or critiquing code, a diff or a PR | `dart-flutter-review` | `../dart-flutter-review/SKILL.md` |
@@ -129,9 +129,9 @@ Spend a minute on these before you write a line.
    correctly and mention the existing problem.
 2. **Load the sibling for what you touch** (routing table above). The
    architecture skill decides *where* code goes, and the UI skill covers
-   lifecycle and `build()`. The naming skill applies whenever you introduce a
-   public name, because names are the one thing tools can't fix later without
-   breaking callers.
+   lifecycle and `build()`. Choose public names with care, because names are
+   the one thing tools can't fix later without breaking callers. Load the naming
+   skill when a name is in doubt.
    **Keep the reading budget small.** Read each needed sibling's SKILL.md,
    not its `references/`: open a reference only when the SKILL.md sends you
    there for the decision in front of you, and then read that section, not

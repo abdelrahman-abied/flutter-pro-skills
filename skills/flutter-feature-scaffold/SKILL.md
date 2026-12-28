@@ -1,6 +1,6 @@
 ---
 name: flutter-feature-scaffold
-description: Scaffold a new Flutter feature, screen, page or module in the architecture the project already uses - MVN (Riverpod codegen notifiers + use cases), MVVM (view models with Command/Result), Bloc, Cubit, GetX, Provider or plain Riverpod. It detects the pattern, copies the project's conventions (feature-first vs layer-first, Screen/Page/View, import style), dry-runs first and never overwrites, and its output is secure by default, with fake-based tests. Use it first, before writing any files, whenever someone asks to create, add, build, scaffold or generate a feature, module, page or new screen (settings, profile, checkout), says "generate the boilerplate" or "set up a feature in clean architecture/MVN/MVVM/bloc", or wants a new repository, notifier, bloc, cubit or view model with its layers, even if they never say "scaffold". For restructuring existing code, use flutter-architecture.
+description: Scaffold a new Flutter feature, module or data-backed screen with all its layers, in the architecture the project already uses (MVN, MVVM, Bloc, Cubit, GetX, Provider, Riverpod, Clean). Dry-runs first, never overwrites, writes secure defaults and tests with fakes. Use it first when someone asks to create, add or generate a feature, module or page that loads or saves data. It carries the usual UI rules, so skip the specialists. Not for a static or local-only screen (about, theme settings).
 license: MIT
 metadata:
   author: abdelrahman-abied
@@ -25,6 +25,29 @@ The script is `scripts/scaffold.py` (Python ≥3.8, stdlib only). It is the only
 script in the suite that writes into a project, and it does so only with
 `--write`. It never overwrites a file, never edits `pubspec.yaml`, and never runs
 pub, build_runner or the analyzer itself.
+
+## When not to scaffold
+
+The script always writes the whole vertical slice: 13 to 17 files, with a
+remote source, a response model and an HTTP client. That is right for a
+feature that loads or saves data through its own repository, and waste for
+anything smaller. Write these by hand instead, in the style of the neighbouring
+code:
+
+- **A static or local-only screen**: about, licences, a theme or language
+  setting, a preference kept on the device. Write the view, plus one small logic
+  holder if it has state. Save a preference through the project's existing
+  storage service (`flutter-persistence` if there is none). Add no remote
+  source, DTO or HTTP client.
+- **One more screen, action or endpoint in an existing feature.** Extend that
+  feature's files.
+- **An app on plain `setState` or MVC.** The script has no templates for them
+  and exits 2. Follow the folders the app already has, and don't bring in
+  another pattern for one screen.
+
+A settings or profile screen that syncs with a server is a normal feature, so
+scaffold it. So is anything the user explicitly asks to scaffold. When you write
+by hand, the cross-cutting rules below and the check in step 8 still apply.
 
 ## Workflow
 

@@ -1,6 +1,6 @@
 ---
 name: flutter-performance
-description: Find and fix Flutter jank and wasted work, judged by the app's own architecture - rebuild scope per pattern (Riverpod select, BlocSelector and buildWhen, ListenableBuilder with child, Provider Selector, GetX Obx), const, RepaintBoundary, lazy lists and slivers, shrinkWrap, isolates and compute placed in the data layer, image decode sizing (cacheWidth, ResizeImage), saveLayer costs (Opacity, BackdropFilter, clips), animations, and DevTools diagnosis in profile mode (UI vs raster thread, rebuild counts, benchmarks). Ships a read-only PERF checker. Use it whenever someone says jank, lag, slow, stutter, dropped frames, choppy scrolling, too many rebuilds, the UI freezes while loading, or images eat memory, or when building or reviewing a long list, grid, feed or animation, even if they never say "performance". For widget correctness and lifecycle, load flutter-ui-practices instead.
+description: Find and fix Flutter jank and wasted work - rebuild scope per state library, lazy lists and slivers, RepaintBoundary, isolates, image decode size, saveLayer costs, animations, DevTools diagnosis in profile mode. Use it when someone says jank, lag, slow, stutter, dropped frames, choppy scrolling, too many rebuilds, the UI freezes or images eat memory, or builds a long list, grid, feed or heavy animation. Includes a PERF checker. For widget lifecycle use flutter-ui-practices.
 license: MIT
 metadata:
   author: abdelrahman-abied

@@ -1,6 +1,6 @@
 ---
 name: flutter-accessibility
-description: Write and review accessible Flutter UI, placed by the app's own architecture. Covers the semantics tree (Semantics, MergeSemantics, ExcludeSemantics, semanticLabel, icon-button tooltips, live regions, announcements), labels from l10n, 48 dp tap targets, WCAG contrast for ColorScheme pairs, text scaling to 200 percent, focus order, keyboard and switch access, reduced motion, and screen-reader tests with meetsGuideline and TalkBack or VoiceOver. Logic exposes status and one-time effects and the view speaks them, in MVN, MVVM, Bloc, Provider or GetX. Secrets never reach the semantics tree. Includes an A11Y checker. Use it whenever you build or review a screen, icon button, custom control or theme, or someone says "accessibility", "a11y", "screen reader", "TalkBack", "VoiceOver", "contrast" or "font size". For tokens use flutter-design-system, for hard-coded strings flutter-i18n.
+description: Write and review accessible Flutter UI - semantics and labels, icon-button tooltips, announcements, 48 dp tap targets, contrast, text scaling, focus order, keyboard access, reduced motion, screen-reader tests. Use it when someone says accessibility, a11y, screen reader, TalkBack, VoiceOver, contrast or font size, or builds a custom control or a theme. An ordinary screen doesn't need it. Includes an A11Y checker. For hard-coded strings use flutter-i18n.
 license: MIT
 metadata:
   author: abdelrahman-abied

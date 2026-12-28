@@ -1,6 +1,6 @@
 ---
 name: flutter-ui-practices
-description: Write and review Flutter widget code the way the Flutter team recommends - StatefulWidget lifecycle (initState, didUpdateWidget, dispose), disposing controllers, FocusNodes, subscriptions and timers, BuildContext after await (context.mounted), setState scope, a pure and cheap build(), widget classes over helper methods, const, keys, lazy lists and slivers, MediaQuery.sizeOf, rebuilds and jank, animations, images, theming, accessibility, l10n and RTL, and widget tests. Use it whenever you write, refactor or review a widget, screen or Flutter UI file, fix a leak or a "setState() called after dispose()" or "deactivated widget's ancestor" error, chase jank or excess rebuilds, or write widget tests, even if nobody says "best practice". Reports UI-* findings with severity, evidence and a concrete fix.
+description: Write and review Flutter widget code the way the Flutter team recommends - State lifecycle, disposing controllers and subscriptions, BuildContext after await, setState scope, a pure build(), widget classes over helper methods, const, keys, lists. Use it when you write, refactor or review a widget or screen, or fix a leak, a "setState() called after dispose()" or a "deactivated widget's ancestor" error. For jank use flutter-performance, for widget tests flutter-testing.
 license: MIT
 metadata:
   author: abdelrahman-abied

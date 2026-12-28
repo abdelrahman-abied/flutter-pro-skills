@@ -1,6 +1,6 @@
 ---
 name: dart-naming
-description: Choose and review names in Dart and Flutter code - classes, methods, variables, booleans, constants, enums, type parameters, files, folders, callbacks, widgets, providers, blocs, events and states. Covers Effective Dart naming rules (casing, acronyms, no get/k/I/Hungarian prefixes, verbs for actions and nouns for values, toX vs asX), Flutter conventions (onFoo, _handleFoo, FooCallback) and role names per architecture (MVN, MVVM, Bloc/Cubit, Clean Architecture, GetX, Riverpod providers). Use it for every naming question, even a quick one like "isOnboarded or hasOnboarded?" or "what do I call this provider", whenever you name or rename anything in a .dart file, pick a file or folder name, name a bloc event, state or provider, or review a diff for naming, even if nobody says "naming convention". Reports NAME-* findings. The project's own consistent conventions win.
+description: Choose and review names in Dart and Flutter code - classes, methods, booleans, enums, files, callbacks, providers, blocs, events and states - by Effective Dart, Flutter conventions and the project's own pattern. Use it when the name is the question, as in "isOnboarded or hasOnboarded?", "what do I call this provider", a rename or a naming review. Writing code that happens to need names doesn't call for it.
 license: MIT
 metadata:
   author: abdelrahman-abied

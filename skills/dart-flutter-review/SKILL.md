@@ -1,6 +1,6 @@
 ---
 name: dart-flutter-review
-description: Review, audit or quality-check Dart/Flutter code, a diff, branch or PR and return one severity-ranked report with file:line evidence and a fix per finding. A read-only mechanical pass (format, analyzer, dart fix --dry-run, the suite's checkers, heuristic greps) is followed by parallel judgment passes (architecture, UI, idioms, naming, security, plus one per specialist such as tests, errors, i18n, performance, accessibility). Highs are verified and findings deduplicated. A CI mode and GitHub Action fail PRs only on new violations. Use it whenever someone asks to review, audit or sanity-check Dart/Flutter code, a branch, PR or codebase before merging, asks "what's wrong with this code" or wants a CI gate, even if they never say "review". Load it before reading the diff. If the request covers only one concern (only tests, only strings/RTL, only names), load that skill instead.
+description: Review, audit or sanity-check Dart/Flutter code, a diff, branch, PR or codebase. Runs the analyzer and the suite's checkers read-only, then judgment passes, and returns one severity-ranked report with file:line evidence and fixes. Use it when someone asks for a review, "what's wrong with this code" or a CI gate on new violations, and load it before reading the diff. For a review of one concern (only tests, only strings, only names), load that skill instead.
 license: MIT
 metadata:
   author: abdelrahman-abied

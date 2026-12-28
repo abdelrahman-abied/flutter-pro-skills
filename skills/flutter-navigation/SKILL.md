@@ -1,6 +1,6 @@
 ---
 name: flutter-navigation
-description: Write and review Flutter navigation that fits the app's own architecture and is secure by default. Covers go_router (redirect, onEnter, refreshListenable, ShellRoute, StatefulShellRoute, typed routes with go_router_builder), Navigator 2.0, named routes, deep links, web URLs, passing arguments, back button and PopScope. Places navigation per pattern. MVN uses ref.listen plus a router redirect fed by an auth notifier, MVVM views react to commands, Bloc uses BlocListener, and in GetX Get.toNamed is the idiom. Guards auth in the router, validates deep-link parameters, never trusts route extras, allow-lists url_launcher schemes, keeps tokens and PII out of URLs and clears the stack on logout. Includes a NAV checker. Use it whenever code navigates, adds a route, guard, tab shell or deep link, or someone asks how to navigate from a notifier, bloc or view model, even if they never say "routing".
+description: Write and review Flutter navigation, secure by default and placed by the app's architecture - go_router (redirect, guards, tab shells, typed routes), Navigator, named routes, deep links, web URLs, arguments, the back button and PopScope. Use it when code adds a route, auth guard, tab shell or deep link, opens an external URL, or someone asks how to navigate from a notifier, bloc or view model, or how to pass data between screens. Includes a NAV checker.
 license: MIT
 metadata:
   author: abdelrahman-abied

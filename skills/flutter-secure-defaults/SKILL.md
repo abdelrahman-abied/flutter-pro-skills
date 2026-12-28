@@ -1,6 +1,6 @@
 ---
 name: flutter-secure-defaults
-description: Write and review Flutter/Dart code that is secure by default, each control in the right layer of the app's architecture (MVN, MVVM, Bloc, Clean, Provider, GetX). Tokens live in flutter_secure_storage behind a data-layer source, never SharedPreferences or UI state. Auth headers and token refresh go in a Dio/HTTP interceptor, and logout wipes everything. HTTPS only. No secrets in source, --dart-define or a bundled .env. No tokens or PII in logs, analytics or crash reports. Validate at boundaries, lock down WebViews, minimal permissions. Use it whenever code touches tokens, credentials, API keys, login, auth, sessions, interceptors, storage, HTTP clients, logging, WebViews or permissions, or the user asks "is this secure", "store the token" or "add login", even if nobody says "security". For a full release-build audit (pinning, RASP, obfuscation) use flutter-security-audit.
+description: Write and review Flutter/Dart code that is secure by default, each control in the right layer - tokens in secure storage, auth headers and refresh in an interceptor, logout wipe, HTTPS, no secrets in source or logs, WebViews, permissions. Use it when code touches login, auth, sessions, tokens, credentials, API keys, HTTP logging or WebViews, or someone says "is this secure", "store the token" or "add login". Includes a SEC checker. For pinning, RASP or a release audit use flutter-security-audit.
 license: MIT
 metadata:
   author: abdelrahman-abied

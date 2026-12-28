@@ -1,6 +1,6 @@
 ---
 name: flutter-networking
-description: Write and review the API layer of Flutter and Dart apps, clean and secure by default and placed by the app's own architecture. Covers one configured client (Dio, http, retrofit, chopper, generated OpenAPI) injected via Riverpod, get_it or constructors, timeouts, interceptor order, remote sources, DTOs and JSON (json_serializable, freezed, validated fromJson), DTO to entity mapping, pagination with an in-flight guard, CancelToken and close() tied to the owner, idempotent-only retry with backoff, upload progress, WebSockets and fake clients in tests. Ships a NET checker. Use it whenever code calls an API, builds a Dio or http client, adds an interceptor, endpoint, DTO, fromJson, infinite scroll, WebSocket or upload, even if nobody says "networking". For tokens and auth load flutter-secure-defaults, for error mapping flutter-error-handling, for caching and offline flutter-persistence.
+description: Write and review the API layer of Flutter and Dart apps - one configured client (Dio, http, retrofit, OpenAPI), timeouts, interceptors, DTOs and JSON, entity mapping, pagination, cancellation, retry, uploads, WebSockets, fake clients in tests. Use it when code calls an API, parses JSON, or adds an endpoint, interceptor, DTO, infinite scroll, WebSocket or upload. Includes a NET checker. For tokens use flutter-secure-defaults, for caching flutter-persistence.
 license: MIT
 metadata:
   author: abdelrahman-abied

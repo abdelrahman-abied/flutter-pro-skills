@@ -1,6 +1,6 @@
 ---
 name: flutter-architecture
-description: Identify, judge and write Flutter app architecture - MVVM (Flutter guide), MVN (Model-View-Notifier with Riverpod), Clean Architecture, the repository pattern, Bloc/Cubit, MVC, and Riverpod, Provider, GetX or setState state. Detects the pattern (bundled checker), then judges code by THAT pattern's own rules, because they disagree (MVVM view models may call repositories, MVN notifiers go through use cases, Bloc forbids bloc-to-bloc). Reports dependency-rule violations and structural anti-patterns (logic in widgets, god view models, leaky repositories, boolean-soup state, service locators). Use it whenever the user asks about architecture, layers, folder structure, "where should this code go", "is this a good structure", one bloc or notifier calling another, refactoring existing code into layers, or choosing a pattern. To generate a new feature's files, use flutter-feature-scaffold.
+description: Identify, judge and write Flutter app architecture - MVVM, MVN (Riverpod notifiers and use cases), Clean Architecture, Bloc/Cubit, MVC, Provider, GetX, setState. Detects the project's pattern and judges code by that pattern's own rules. Use it for layers, folder structure, "where should this code go", "is this a good structure", one bloc or notifier calling another, moving existing code into layers, or choosing a pattern. To generate a new feature's files, use flutter-feature-scaffold.
 license: MIT
 metadata:
   author: abdelrahman-abied

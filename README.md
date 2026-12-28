@@ -112,7 +112,7 @@ The review runs its `scan.sh` automatically when it is installed.
 
 | You ask | Skill |
 |---|---|
-| "Create a new feature / screen / module" | `flutter-feature-scaffold` |
+| "Create a new feature / module", "a page that lists orders" | `flutter-feature-scaffold` |
 | "Is our architecture OK?", "where should this code go?" | `flutter-architecture` |
 | "Store the token", "add login", "is this secure?" | `flutter-secure-defaults` |
 | "Errors aren't shown", "app crashes", "Result or exceptions?" | `flutter-error-handling` |

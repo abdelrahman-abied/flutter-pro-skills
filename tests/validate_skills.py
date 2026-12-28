@@ -3,7 +3,7 @@
 
 Checks (agentskills.io/specification + docs/CONTRACTS.md §2):
   - frontmatter present; name == folder, 1-64 chars, [a-z0-9-], no leading/trailing/double hyphen
-  - description 1-1024 chars (warn above 900)
+  - description 1-1024 chars (warn above 500)
   - license + metadata.suite present
   - SKILL.md <= 500 lines
   - every relative file path mentioned in backticks under references/ scripts/ assets/ exists
@@ -71,8 +71,8 @@ for skill in sorted(os.listdir(SKILLS)):
         errors.append(f'{tag}: invalid name "{name}"')
     if not (1 <= len(desc) <= 1024):
         errors.append(f'{tag}: description length {len(desc)} (must be 1-1024)')
-    elif len(desc) > 900:
-        warnings.append(f'{tag}: description {len(desc)} chars (>900 target)')
+    elif len(desc) > 500:
+        warnings.append(f'{tag}: description {len(desc)} chars (>500 target)')
     if (': ' in desc or ' #' in desc) and desc[:1] not in '"\'':
         errors.append(f'{tag}: description is not valid strict YAML (unquoted ": " or " #"); rephrase or quote it')
     if 'license' not in fm:

@@ -1,6 +1,6 @@
 ---
 name: flutter-platform-integration
-description: Write and review Flutter code that talks to native code, clean and secure by default and placed by the app's own architecture. Covers MethodChannel, EventChannel and BasicMessageChannel (one constant name, typed wrappers), Pigeon HostApi and FlutterApi, dart ffi with ffigen, jnigen and native assets (calloc and free, Arena, NativeFinalizer, Isolate.run), platform views, federated plugins and PlatformInterface, permissions, background isolates with BackgroundIsolateBinaryMessenger, PlatformException and MissingPluginException, and channel mocks in tests. Ships a PLAT checker. Use it whenever code adds a channel, Pigeon file, FFI binding, plugin, platform view or permission request, even if nobody says "platform". For failure mapping load flutter-error-handling, for permission and secrets policy flutter-secure-defaults, for usage strings flutter-release, for test strategy flutter-testing.
+description: Write and review Flutter code that talks to native code - MethodChannel, EventChannel, Pigeon, dart ffi with ffigen, jnigen and native assets, platform views, federated plugins, permissions, background isolates, channel mocks in tests. Use it when code adds a channel, Pigeon file, FFI binding, plugin, platform view or permission request, or throws a PlatformException or MissingPluginException. Includes a PLAT checker. For store usage strings use flutter-release.
 license: MIT
 metadata:
   author: abdelrahman-abied

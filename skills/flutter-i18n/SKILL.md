@@ -1,6 +1,6 @@
 ---
 name: flutter-i18n
-description: Localize Flutter apps and review localization by the app's own architecture - gen-l10n, l10n.yaml and ARB files, intl, ICU plurals, select and gender, date, number and currency formatting, locale switching, and RTL for Arabic, Hebrew, Persian and Urdu (Directionality, EdgeInsetsDirectional, mirrored icons, bidi text, Arabic-Indic digits, Arabic plural forms, RTL tests). Logic returns keys or typed failures and the view translates, in MVN, MVVM, Bloc, Provider or GetX. No secrets or PII in ARB, no ICU patterns built from user text. Includes a checker for ARB key, placeholder and plural parity, hardcoded strings, left/right layout and non-mirroring icons. Use it whenever Flutter code shows user-facing text or touches l10n.yaml or ARB files, or someone says "translate", "hardcoded strings", "RTL", "Arabic", "ترجمة" or "عربي", including a review limited to strings or RTL.
+description: Localize Flutter apps and review localization - gen-l10n, ARB files, intl, ICU plurals and gender, date, number and currency formats, locale switching, and RTL for Arabic, Hebrew, Persian and Urdu. Use it when code touches l10n.yaml or ARB files, or someone says "translate", "hardcoded strings", "RTL", "Arabic", "ترجمة" or "عربي", including a review limited to strings or RTL. A screen that only shows text doesn't need it. Includes a checker for ARB parity, hardcoded strings and RTL layout.
 license: MIT
 metadata:
   author: abdelrahman-abied

@@ -1,6 +1,6 @@
 ---
 name: flutter-design-system
-description: Build and review a Flutter design system, and build screens from a design with the components the project already has. Tokens (ColorScheme, TextTheme, spacing, radius), ThemeData, ThemeExtension, shared components over Material widgets, dark mode. A component inventory lists each component's variants and parameters, and a design handoff maps every element to REUSE, CHANGE or NEW, so the design system changes before the screen. Logic exposes semantic values, never Color or TextStyle. A DS checker finds raw colours and sizes, unregistered extensions, raw widgets beside a component and duplicate components. Use it whenever code touches ThemeData, colours, text styles, spacing or shared components, a screen is built from a design, Figma or mock-up, or someone says "design system", "tokens", "dark mode" or "reuse the components". For contrast and text scale load flutter-accessibility.
+description: Build and review a Flutter design system, and build screens from a design with the components the project already has - ColorScheme, TextTheme, spacing tokens, ThemeData, ThemeExtension, shared components, dark mode. Use it when code changes the theme, colours, text styles or shared components, a screen comes from a design, Figma or a mock-up, or someone says "design system", "tokens", "dark mode" or "reuse the components". Includes a component inventory and a DS checker.
 license: MIT
 metadata:
   author: abdelrahman-abied

@@ -1,6 +1,6 @@
 ---
 name: flutter-forms
-description: Write and review Flutter forms that are clean and secure by default, placed by the app's own architecture. Covers Form/TextFormField, validators (sync, async with debounce, cross-field, server errors mapped to fields), controllers and FocusNodes, focus traversal, input formatters and masks, double-submit guards, multi-step forms, unsaved-changes guards, and form state in MVN, MVVM, Bloc/Cubit, Provider and GetX. Also secures inputs with obscureText, autofill for passwords and one-time codes, length limits, trimming, no field values in logs or analytics, and server-side validation. Use it whenever you build, fix or review a login, sign-up, OTP, checkout or settings form or any TextField, when a password or field value shows up in logs, or someone says "validation", "validator", "form", "double submit" or "unsaved changes", even if they never say "forms". Load it before editing the form.
+description: Write and review Flutter forms, secure by default - validators (sync, async, cross-field, server errors), controllers and focus, input formatters, double-submit guards, multi-step forms, unsaved changes, obscureText and autofill. Use it when you build, fix or review a login, sign-up, OTP or checkout form or any TextField, a field value shows up in logs, or someone says "validation", "form", "double submit" or "unsaved changes". Includes a FORM checker.
 license: MIT
 metadata:
   author: abdelrahman-abied

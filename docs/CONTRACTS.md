@@ -65,7 +65,7 @@ Antigravity, and plain "read this file" agents.
 ```yaml
 ---
 name: <must equal folder name; a-z 0-9 single hyphens; ≤64>
-description: <≤1024 chars, target ≤900; what it does + when to use; keyword-rich; "pushy">
+description: <≤1024 chars, target ≤500; what it owns + when to use it + when not to>
 license: MIT
 metadata:
   author: abdelrahman-abied
@@ -73,6 +73,12 @@ metadata:
   suite: flutter-pro-skills
 ---
 ```
+
+Agents keep every description in context on every turn, so the suite pays for all
+of them all the time. Name the triggers a user would really type and the APIs
+that identify the area. Don't list the skill's contents, and don't claim ordinary
+edits ("any widget", "any user-facing text"): a blanket trigger loads several
+skills for a ten-line change.
 
 There is no `allowed-tools` field (it's experimental and vendor-specific), and
 there is no `compatibility` field unless a skill really needs one.
@@ -687,7 +693,7 @@ is `"1.0.0"`; the lead normalises existing skills at the end.
 | Agents K1–K3 | nothing in the repo: they **read only**, and clone public apps into their own scratch folders |
 
 The new skills follow §2: portability rules, frontmatter, descriptions of
-≤1024 characters (target ≤900), python3 stdlib, bash 3.2, read-only scripts,
+≤1024 characters (target ≤500, §2), python3 stdlib, bash 3.2, read-only scripts,
 `tests/run.sh`, and `metadata.suite: flutter-pro-skills`.
 
 New finding-ID prefixes:
@@ -920,9 +926,9 @@ changes in your final report.
 - **`SKILL.md`** that follows §2. The frontmatter has `name` equal to the
   folder, `license: MIT`, `metadata.author: abdelrahman-abied`,
   `metadata.version: "1.1.0"` and `metadata.suite: flutter-pro-skills`. The
-  `description` is **≤900 characters** and valid strict YAML: no unquoted `: `
+  `description` is **≤500 characters** and valid strict YAML: no unquoted `: `
   or ` #` (`tests/validate_skills.py` enforces this). It says what the skill
-  does, when to use it (pushy, keyword-rich), and which sibling to load
+  does, when to use it (§2), and which sibling to load
   instead for neighbouring concerns (§20 routing).
 - **The body**, which must include:
   - **Architecture placement.** Say where each concern lives in MVN, MVVM,
@@ -1967,3 +1973,10 @@ views never call `FirebaseFirestore.instance`.
   has an `OUTDATED` list (pattern, replacement) that it checks in every skill's
   markdown. A line that names the old API to explain the change is allowed when
   it also says "deprecated", "older", "removed", "renamed" or "Riverpod 2".
+- **Descriptions are at most 500 characters** (§2; `validate_skills.py` warns
+  above that). All 21 went from 18,624 to 9,852 characters. In a blind check with
+  40 requests (one model, one run per version), neither version missed a skill
+  that was needed, and unneeded loads went from 12 to 0.
+- **The scaffold says when not to use it.** Its description and a "When not to
+  scaffold" section exclude static and local-only screens, additions to an
+  existing feature, and setState/MVC apps. The script is unchanged.

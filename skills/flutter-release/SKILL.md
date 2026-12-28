@@ -1,6 +1,6 @@
 ---
 name: flutter-release
-description: Get a Flutter app from the repo to Google Play and the App Store safely, judged by the app's own architecture. Covers flavors and environments (productFlavors, iOS schemes, main_flavor.dart, --dart-define-from-file) with one AppConfig injected at the root, upload keystore and key.properties kept out of git, Play App Signing, iOS signing in CI, build numbers, release build flags, app ids, target SDK, usage strings, CI/CD in GitHub Actions, Codemagic and Fastlane (pinned Flutter, secrets, pull_request_target), staged rollouts and release checklists. Ships a REL checker. Use it whenever someone sets up flavors, signing, a release build or a deploy workflow, bumps the version, or asks "is this ready for the store", even if nobody says "release". For secrets load flutter-secure-defaults, for obfuscation and hardening flutter-security-audit, for the PR review gate dart-flutter-review.
+description: Ship a Flutter app to Google Play and the App Store safely - flavors and environments, upload keystore, Play App Signing, iOS signing, build numbers, release build flags, target SDK, usage strings, CI/CD with GitHub Actions, Codemagic or Fastlane, staged rollouts. Use it when someone sets up flavors, signing, a release build or a deploy workflow, bumps the version, or asks "is this ready for the store". Includes a REL checker. For hardening use flutter-security-audit.
 license: MIT
 metadata:
   author: abdelrahman-abied
