@@ -45,6 +45,28 @@ jobs:
       - name: Scaffold tests with real dart analyze + flutter test
         run: bash skills/flutter-feature-scaffold/tests/run.sh
 
+  dart:
+    # The tests that need `dart`, which the matrix above skips: the reference code (auth interceptor, token storage,
+    # isolate error listener) is extracted from the markdown and run, and review.sh runs with a real analyzer.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Suites that use dart
+        shell: bash   # with pipefail
+        run: |
+          for skill in flutter-secure-defaults flutter-error-handling dart-flutter-review; do
+            bash "skills/$skill/tests/run.sh" | tee -a "$RUNNER_TEMP/dart.log"
+          done
+          python3 -I tests/test_primary_constructors.py | tee -a "$RUNNER_TEMP/dart.log"
+      - name: Nothing was skipped for want of dart
+        run: |
+          if grep -E '^SKIP .*(no dart|dart not on PATH|needs dart|dio is not)' "$RUNNER_TEMP/dart.log"; then
+            echo "::error::these tests exist to run here, but they were skipped"; exit 1
+          fi
+
   action:
     # Smoke-test the published GitHub Action itself: a clean fixture must pass, a violating one must fail.
     runs-on: ubuntu-latest
