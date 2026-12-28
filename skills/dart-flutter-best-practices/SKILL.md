@@ -54,10 +54,10 @@ missing, say so and carry on with Effective Dart and this file.
 | The task involves | Load | Fallback path |
 |---|---|---|
 | Naming or renaming anything: classes, methods, booleans, files, providers, blocs, events | `dart-naming` | `../dart-naming/SKILL.md` |
-| Widgets, `State` lifecycle and `dispose`, `BuildContext` across `await`, `build()` cost, lists, theming, accessibility, widget tests | `flutter-ui-practices` | `../flutter-ui-practices/SKILL.md` |
+| Widgets, `State` lifecycle and `dispose`, `BuildContext` across `await`, `build()` cost, lists | `flutter-ui-practices` | `../flutter-ui-practices/SKILL.md` |
 | Where code belongs: layers, folders, MVVM / MVN / Bloc / Clean Architecture / repositories, state management, anti-patterns | `flutter-architecture` | `../flutter-architecture/SKILL.md` |
 | Creating a new feature, module or data-backed screen in the project's own architecture (generates the files, dry run first); not a static or local-only screen | `flutter-feature-scaffold` | `../flutter-feature-scaffold/SKILL.md` |
-| Writing or reviewing tests, what to test per layer, untested code, flaky tests, mocks vs fakes, goldens | `flutter-testing` | `../flutter-testing/SKILL.md` |
+| Writing or reviewing tests (widget tests too), what to test per layer, untested code, flaky tests, mocks vs fakes, goldens | `flutter-testing` | `../flutter-testing/SKILL.md` |
 | try/catch, exceptions vs `Result`, failures, error states, "spinner never stops", crash reporting, global handlers | `flutter-error-handling` | `../flutter-error-handling/SKILL.md` |
 | Reviewing, auditing or critiquing code, a diff or a PR | `dart-flutter-review` | `../dart-flutter-review/SKILL.md` |
 | Tokens, credentials, auth, storage, HTTP clients, logging of sensitive data, WebViews, "is this secure", secure defaults while writing | `flutter-secure-defaults` | `../flutter-secure-defaults/SKILL.md` |
@@ -75,10 +75,10 @@ missing, say so and carry on with Effective Dart and this file.
 | Shipping the app: flavors and environments, signing, versioning, store requirements, CI/CD (GitHub Actions, Codemagic, Fastlane) | `flutter-release` | `../flutter-release/SKILL.md` |
 | Deep security audit: obfuscation, pinning, RASP, attestation, build hardening | `flutter-security-audit` (separate repo, if installed) | `../flutter-security-audit/SKILL.md`; otherwise say it isn't installed |
 
-Writing a Flutter feature usually touches several of these. Scaffold it in
-the project's pattern, then use architecture for where the code goes, UI for
-the widgets, naming for the new types, error handling for its failure paths,
-and testing for its tests.
+Writing a Flutter feature touches several of these, but don't load them all.
+Scaffold it in the project's pattern: the scaffold carries the usual rules for
+layers, UI, names, failures and tests. Load a sibling only for what it doesn't
+cover, such as a form, tokens or a design.
 
 ## First: read the project
 

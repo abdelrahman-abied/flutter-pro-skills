@@ -51,12 +51,12 @@ breaking change.
 
 ### Changed
 
-- **Skill descriptions are about half as long** (18,624 to 9,852 characters for
+- **Skill descriptions are about half as long** (18,624 to 9,857 characters for
   all 21). Agents keep them in context on every turn. They also stopped claiming
   ordinary edits, so a small change loads fewer skills.
 - **flutter-feature-scaffold says when not to scaffold:** static and local-only
-  screens (a theme setting got 17 files and an HTTP client), additions to an
-  existing feature, and setState or MVC apps.
+  screens (a theme setting got 17 files and an HTTP client), features whose data
+  stays on the device, additions to an existing feature, and setState or MVC apps.
 
 ### Added
 

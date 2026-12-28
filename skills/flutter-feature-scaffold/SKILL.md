@@ -1,6 +1,6 @@
 ---
 name: flutter-feature-scaffold
-description: Scaffold a new Flutter feature, module or data-backed screen with all its layers, in the architecture the project already uses (MVN, MVVM, Bloc, Cubit, GetX, Provider, Riverpod, Clean). Dry-runs first, never overwrites, writes secure defaults and tests with fakes. Use it first when someone asks to create, add or generate a feature, module or page that loads or saves data. It carries the usual UI rules, so skip the specialists. Not for a static or local-only screen (about, theme settings).
+description: Scaffold a new Flutter feature, module or data-backed screen with all layers, in the architecture the project already uses (MVN, MVVM, Bloc, Cubit, GetX, Provider, Riverpod, Clean). Dry-runs first, never overwrites. Use it first when someone asks to create, add or generate a feature, module or page backed by an API. It covers the usual UI rules, but add flutter-forms and flutter-secure-defaults for login or payment. Not for static or local-only screens, existing features, setState or MVC apps.
 license: MIT
 metadata:
   author: abdelrahman-abied
@@ -28,22 +28,26 @@ pub, build_runner or the analyzer itself.
 
 ## When not to scaffold
 
-The script always writes the whole vertical slice: 13 to 17 files, with a
-remote source, a response model and an HTTP client. That is right for a
-feature that loads or saves data through its own repository, and waste for
-anything smaller. Write these by hand instead, in the style of the neighbouring
-code:
+The script always writes the whole vertical slice over a remote source: 13 to 17
+files for the first feature, with the HTTP client and `Failure`, and 11 to 15
+after that. That is right for a feature that loads or saves data through an API,
+and waste for anything smaller. Write these by hand instead, in the style of the
+neighbouring code:
 
 - **A static or local-only screen**: about, licences, a theme or language
   setting, a preference kept on the device. Write the view, plus one small logic
   holder if it has state. Save a preference through the project's existing
   storage service (`flutter-persistence` if there is none). Add no remote
   source, DTO or HTTP client.
+- **A feature whose data lives only on the device**, such as notes in a local
+  database. It needs layers, but not a remote source: build it with
+  `flutter-persistence`.
 - **One more screen, action or endpoint in an existing feature.** Extend that
   feature's files.
-- **An app on plain `setState` or MVC.** The script has no templates for them
-  and exits 2. Follow the folders the app already has, and don't bring in
-  another pattern for one screen.
+- **An app on plain `setState` or MVC.** The script has no templates for them,
+  and `auto` exits 2. Its message suggests `--profile`, which would add a second
+  pattern to the app: use it only when the user wants to move to that pattern.
+  Otherwise follow the folders the app already has.
 
 A settings or profile screen that syncs with a server is a normal feature, so
 scaffold it. So is anything the user explicitly asks to scaffold. When you write

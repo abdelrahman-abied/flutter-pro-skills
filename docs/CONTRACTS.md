@@ -1984,9 +1984,10 @@ views never call `FirebaseFirestore.instance`.
   markdown. A line that names the old API to explain the change is allowed when
   it also says "deprecated", "older", "removed", "renamed" or "Riverpod 2".
 - **Descriptions are at most 500 characters** (§2; `validate_skills.py` warns
-  above that). All 21 went from 18,624 to 9,852 characters. In a blind check with
-  40 requests (one model, one run per version), neither version missed a skill
-  that was needed, and unneeded loads went from 12 to 0.
+  above that). All 21 went from 18,624 to 9,857 characters. In a blind check with
+  75 requests (one model, one run per version), unneeded skill loads went from
+  32 to 3, and missed skills from 1 to 2, so compare before you shorten further.
 - **The scaffold says when not to use it.** Its description and a "When not to
-  scaffold" section exclude static and local-only screens, additions to an
-  existing feature, and setState/MVC apps. The script is unchanged.
+  scaffold" section exclude static and local-only screens, features whose data
+  stays on the device, additions to an existing feature, and setState/MVC apps.
+  The script is unchanged.

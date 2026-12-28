@@ -1,6 +1,6 @@
 ---
 name: flutter-secure-defaults
-description: Write and review Flutter/Dart code that is secure by default, each control in the right layer - tokens in secure storage, auth headers and refresh in an interceptor, logout wipe, HTTPS, no secrets in source or logs, WebViews, permissions. Use it when code touches login, auth, sessions, tokens, credentials, API keys, HTTP logging or WebViews, or someone says "is this secure", "store the token" or "add login". Includes a SEC checker. For pinning, RASP or a release audit use flutter-security-audit.
+description: Write and review Flutter/Dart code that is secure by default, each control in the right layer - tokens in secure storage, auth headers and refresh in an interceptor, logout wipe, HTTPS, no secrets in source or logs, WebViews, permissions. Use it when code touches login, auth, sessions, tokens, API keys, HTTP logging or WebViews, or someone says "is this secure", "store the token" or "add login". Includes a SEC checker. For pinning, obfuscation, RASP or a release audit use flutter-security-audit.
 license: MIT
 metadata:
   author: abdelrahman-abied
