@@ -108,7 +108,7 @@ GoRoute(path: '/settings', builder: (context, state) => SettingsView(
 
 // Good: the view asks the auth source; the server enforces it
 GoRoute(path: '/settings', builder: (context, state) => const SettingsView()),
-// SettingsView: final isAdmin = ref.watch(authNotifierProvider.select((s) => s.isAdmin));
+// SettingsView: final isAdmin = ref.watch(authProvider.select((s) => s.isAdmin));
 ```
 
 `extra` is fine as an in-memory optimisation (a preloaded object, to skip a

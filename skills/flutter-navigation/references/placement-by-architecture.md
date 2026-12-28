@@ -53,8 +53,8 @@ part 'app_router.g.dart';
 @Riverpod(keepAlive: true)
 GoRouter appRouter(Ref ref) {
   // Bridge: notify the router when auth changes, without rebuilding it.
-  final refresh = ValueNotifier<AuthState>(ref.read(authNotifierProvider));
-  ref.listen(authNotifierProvider, (_, next) => refresh.value = next);
+  final refresh = ValueNotifier<AuthState>(ref.read(authProvider));
+  ref.listen(authProvider, (_, next) => refresh.value = next);
   ref.onDispose(refresh.dispose);
 
   final router = GoRouter(
@@ -63,7 +63,7 @@ GoRouter appRouter(Ref ref) {
     refreshListenable: refresh,
     redirect: (context, state) {
       final atLogin = state.matchedLocation == Routes.login;
-      return switch (ref.read(authNotifierProvider)) {
+      return switch (ref.read(authProvider)) {
         AuthUnknown() => Routes.splash,                    // still restoring the session
         AuthSignedOut() => atLogin ? null : Routes.loginFrom(state.matchedLocation),
         AuthSignedIn() when atLogin => Routes.home,
@@ -78,8 +78,9 @@ GoRouter appRouter(Ref ref) {
 }
 ```
 
-With riverpod_generator 3, the provider for `class AuthNotifier` is named
-`authProvider`. Use whichever name the project's generator produces.
+The examples use the names of riverpod_generator 3, where `class AuthNotifier`
+gives `authProvider`; on 2.x it's `authNotifierProvider`. Use whichever name the
+project's generator produces.
 
 ```dart
 // lib/main.dart
@@ -101,12 +102,12 @@ class CheckoutView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    ref.listen(checkoutNotifierProvider, (previous, next) {
+    ref.listen(checkoutProvider, (previous, next) {
       if (next case CheckoutPaid(:final orderId)) {
         context.go(Routes.receipt(orderId));
       }
     });
-    final state = ref.watch(checkoutNotifierProvider);
+    final state = ref.watch(checkoutProvider);
     return switch (state) { /* render each sealed state */ };
   }
 }
@@ -130,7 +131,7 @@ class AuthNotifier extends _$AuthNotifier {
 
 @riverpod
 Future<List<Order>> orders(Ref ref) {
-  final auth = ref.watch(authNotifierProvider);           // rebuilt (emptied) on sign-out
+  final auth = ref.watch(authProvider);           // rebuilt (emptied) on sign-out
   if (auth is! AuthSignedIn) return Future.value(const []);
   return ref.watch(getOrdersUseCaseProvider)();
 }
@@ -392,7 +393,7 @@ Test the guard through a real router, with a fake auth source:
 ```dart
 testWidgets('signed-out users are sent to login with the original target', (tester) async {
   final container = ProviderContainer(overrides: [
-    authNotifierProvider.overrideWith(() => FakeAuthNotifier(const AuthSignedOut())),
+    authProvider.overrideWith(() => FakeAuthNotifier(const AuthSignedOut())),
   ]);
   addTearDown(container.dispose);
   final router = container.read(appRouterProvider);

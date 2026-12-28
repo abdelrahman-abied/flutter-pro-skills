@@ -133,20 +133,20 @@ void main() {
     test('loadTrending emits Loading then Success', () async {
       final container = makeContainer(FakeMovieRepository([kMovie]));
       final states = <MovieState>[];
-      container.listen(movieNotifierProvider, (_, next) => states.add(next),
+      container.listen(movieProvider, (_, next) => states.add(next),
           fireImmediately: true);
 
-      await container.read(movieNotifierProvider.notifier).loadTrending();
+      await container.read(movieProvider.notifier).loadTrending();
 
       expect(states, [isA<MovieInitial>(), isA<MovieLoading>(), isA<MovieSuccess>()]);
       expect((states.last as MovieSuccess).movies, [kMovie]);
     });
 
     test('loadTrending maps a repository failure to MovieError', () async {
-      final container = makeContainer(FakeMovieRepository()..error = Exception('offline'));
-      final sub = container.listen(movieNotifierProvider, (_, __) {}); // keeps it alive
+      final container = makeContainer(FakeMovieRepository()..error = const NetworkFailure());
+      final sub = container.listen(movieProvider, (_, __) {}); // keeps it alive
 
-      await container.read(movieNotifierProvider.notifier).loadTrending();
+      await container.read(movieProvider.notifier).loadTrending();
 
       expect(sub.read(), isA<MovieError>());
     });
@@ -172,9 +172,9 @@ testWidgets('MovieView renders the list after Fetch', (tester) async {
 
 Notes:
 
-- **Provider names.** `riverpod_generator` 2.x names `class MovieNotifier`'s
-  provider `movieNotifierProvider` (the MVN spec's examples). Newer
-  generators drop the `Notifier` suffix (`movieProvider`). Use whatever the
+- **Provider names.** `riverpod_generator` 3 and later drop the `Notifier`
+  suffix: `class MovieNotifier` gives `movieProvider`, as here. 2.x names it
+  `movieNotifierProvider` (the MVN spec's examples). Use whatever the
   `.g.dart` file declares.
 - **Keep auto-dispose providers alive.** Codegen providers are auto-dispose.
   `container.read` alone can let one be disposed mid-test. Listen first
@@ -185,7 +185,7 @@ Notes:
 - **Pin a state for a view test** without running logic by overriding the
   notifier with a subclass. Subclass the real notifier rather than
   implementing it, as Riverpod requires:
-  `movieNotifierProvider.overrideWith(() => FakeMovieNotifier())`, where
+  `movieProvider.overrideWith(() => FakeMovieNotifier())`, where
   `class FakeMovieNotifier extends MovieNotifier { @override MovieState build() => const MovieSuccess([kMovie]); }`.
 - **Riverpod 3** also offers `tester.container()` in widget tests. It retries
   failed providers automatically, so if an error-state test sees a retry,

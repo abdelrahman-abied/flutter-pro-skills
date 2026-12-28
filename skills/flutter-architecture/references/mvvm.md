@@ -269,15 +269,20 @@ class HomeScreen extends StatelessWidget {
           }
           return ListenableBuilder(
             listenable: viewModel,
-            builder: (context, _) => ListView(
-              children: [
-                for (final b in viewModel.bookings)
-                  Dismissible(
-                    key: ValueKey(b.id),
-                    onDismissed: (_) => viewModel.deleteBooking.execute(b.id),
-                    child: BookingTile(booking: b),
-                  ),
-              ],
+            builder: (context, _) => ListView.builder(
+              itemCount: viewModel.bookings.length,
+              itemBuilder: (context, index) {
+                final booking = viewModel.bookings[index];
+                return Dismissible(
+                  key: ValueKey(booking.id),
+                  // the row goes only when the delete succeeded
+                  confirmDismiss: (_) async {
+                    await viewModel.deleteBooking.execute(booking.id);
+                    return viewModel.deleteBooking.completed;
+                  },
+                  child: BookingTile(booking: booking),
+                );
+              },
             ),
           );
         },

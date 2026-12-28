@@ -41,11 +41,11 @@ The MVN view is a `ConsumerWidget` that watches its notifier. Scope it:
 
 ```dart
 // Bad: the whole page rebuilds when any field of the state changes
-final state = ref.watch(cartNotifierProvider);
+final state = ref.watch(cartProvider);
 return Text('${state.total}');
 
 // Good: rebuild only when total changes
-final total = ref.watch(cartNotifierProvider.select((s) => s.total));
+final total = ref.watch(cartProvider.select((s) => s.total));
 ```
 
 - With a **sealed state**, select a derived value:

@@ -161,7 +161,8 @@ to its canonical home, hoist abstract repository contracts into
   type, so consumers depend on the contract.
 - *Not in the spec:* riverpod_generator 3.x names the provider for
   `class MovieNotifier` `movieProvider` (it drops the `Notifier` suffix); 2.x
-  names it `movieNotifierProvider`. Use whatever the generated file declares.
+  names it `movieNotifierProvider`. The examples here use the 3.x names. Use
+  whatever the generated file declares.
 
 ## 7. DI and testing
 
@@ -272,8 +273,8 @@ final class MovieSuccess extends MovieState {
   const MovieSuccess(this.movies);
 }
 final class MovieError extends MovieState {
-  final String message;
-  const MovieError(this.message);
+  final Failure failure; // typed: the view picks the words
+  const MovieError(this.failure);
 }
 ```
 
@@ -290,9 +291,14 @@ class MovieNotifier extends _$MovieNotifier {
     state = const MovieLoading();
     try {
       final movies = await ref.read(fetchTrendingMoviesProvider)();
+      if (!ref.mounted) return; // Riverpod 3: the screen closed meanwhile
       state = MovieSuccess(movies);
-    } catch (e) {
-      state = MovieError(e.toString());
+    } on Failure catch (f) { // mapped by the repository
+      if (ref.mounted) state = MovieError(f);
+    } catch (e, st) { // a bug: report it, and still leave Loading
+      if (!ref.mounted) return;
+      ref.read(errorReporterProvider).record(e, st);
+      state = const MovieError(UnknownFailure());
     }
   }
 }
@@ -306,32 +312,37 @@ class MovieView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // One-time side effects, outside the paint pipeline.
-    ref.listen<MovieState>(movieNotifierProvider, (previous, current) {
+    ref.listen<MovieState>(movieProvider, (previous, current) {
       if (current is MovieError) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(current.message)));
+            .showSnackBar(SnackBar(content: Text(failureText(context, current.failure))));
       }
     });
 
-    final state = ref.watch(movieNotifierProvider);
+    final state = ref.watch(movieProvider);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Clean Architecture + MVN')),
       body: switch (state) {
         MovieInitial() => Center(
             child: ElevatedButton(
-              onPressed: ref.read(movieNotifierProvider.notifier).loadTrending,
+              onPressed: ref.read(movieProvider.notifier).loadTrending,
               child: const Text('Fetch Trends'),
             ),
           ),
         MovieLoading() => const Center(child: CircularProgressIndicator()),
-        MovieError(message: final m) => Center(child: Text(m)),
+        MovieError(:final failure) => Center(child: Text(failureText(context, failure))),
         MovieSuccess(movies: final list) => MovieList(movies: list),
       },
     );
   }
 }
 ```
+
+The spec's example stores `e.toString()` and shows it. This one keeps the typed
+failure, so users never read an exception (ERR-008). `Failure`, `failureText`,
+the reporter and the repository's mapping are in
+`../flutter-error-handling/references/error-flow-by-architecture.md` §1.
 
 A notifier that depends on another notifier, the sanctioned way:
 
@@ -340,7 +351,7 @@ A notifier that depends on another notifier, the sanctioned way:
 class CartTotalNotifier extends _$CartTotalNotifier {
   @override
   Money build() {
-    final cart = ref.watch(cartNotifierProvider); // reactive link inside build()
+    final cart = ref.watch(cartProvider); // reactive link inside build()
     return switch (cart) {
       CartLoaded(:final items) => items.fold(Money.zero, (sum, i) => sum + i.price),
       CartInitial() || CartLoading() || CartError() => Money.zero,
@@ -349,8 +360,9 @@ class CartTotalNotifier extends _$CartTotalNotifier {
 }
 ```
 
-*Not in the spec:* after an `await` in a notifier method, Riverpod 3 offers
-`ref.mounted` to check the notifier wasn't disposed before writing `state`.
+*Not in the spec:* after an `await` in a notifier method, check `ref.mounted`
+(Riverpod 3) before writing `state`: writing it after the notifier was disposed
+throws. Riverpod 2 has no `ref.mounted`, so leave the checks out there.
 
 ## 11. Reviewing an MVN codebase
 

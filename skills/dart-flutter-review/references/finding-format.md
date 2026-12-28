@@ -148,7 +148,7 @@ If a pass finds nothing worth reporting, it returns exactly
 - why: the request can't be faked in a widget test, its errors bypass the notifier's state, and it refires on every rebuild
 - fix: |
     Move the call into CartApi/CartRepositoryImpl, expose it through a use case,
-    and read it in a CartNotifier; the view does `ref.watch(cartNotifierProvider)`.
+    and read it in a CartNotifier; the view does `ref.watch(cartProvider)`.
 - confidence: confirmed
 ```
 

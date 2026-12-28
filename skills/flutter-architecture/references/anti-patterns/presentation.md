@@ -41,7 +41,7 @@ onPressed: () async {
 
 ```dart
 // Good (MVN shown; the same idea in every pattern)
-onPressed: ref.read(profileNotifierProvider.notifier).load,
+onPressed: ref.read(profileProvider.notifier).load,
 // ProfileNotifier → GetProfile use case → ProfileRepository → ProfileSource (Dio)
 ```
 
@@ -294,7 +294,7 @@ Widget build(BuildContext context) {
 ```dart
 // Good
 Widget build(BuildContext context) {
-  final state = ref.watch(ordersNotifierProvider); // filtering, sorting, discount live in the notifier/use case
+  final state = ref.watch(ordersProvider); // filtering, sorting, discount live in the notifier/use case
   return switch (state) {
     OrdersLoaded(:final orders, :final discount) => OrderList(orders: orders, discount: discount),
     OrdersLoading() => const OrdersSkeleton(),
@@ -373,7 +373,7 @@ class CheckoutNotifier extends _$CheckoutNotifier {
 
 ```dart
 // Good
-ref.listen(checkoutNotifierProvider, (prev, next) {
+ref.listen(checkoutProvider, (prev, next) {
   if (next is CheckoutPaid) context.go('/receipt/${next.orderId}');
 });
 ```

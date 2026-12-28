@@ -87,7 +87,7 @@ class SearchView extends HookConsumerWidget {
     final query = useTextEditingController(); // or a State field disposed in dispose()
     return TextField(
       controller: query,
-      onSubmitted: ref.read(searchNotifierProvider.notifier).search,
+      onSubmitted: ref.read(searchProvider.notifier).search,
     );
   }
 }
@@ -123,7 +123,7 @@ final class ProfileState {
 
 ```dart
 // Good (MVN/Riverpod: ref.listen; Bloc: BlocListener; MVVM: command listener)
-ref.listen(profileNotifierProvider, (prev, next) {
+ref.listen(profileProvider, (prev, next) {
   if (prev is ProfileSaving && next is ProfileSaved) {
     showDialog<void>(context: context, builder: (_) => const SavedDialog());
   }
@@ -271,7 +271,7 @@ class CartBadge extends ConsumerWidget {
   const CartBadge({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final count = ref.watch(cartNotifierProvider.select((s) => s.itemCount));
+    final count = ref.watch(cartProvider.select((s) => s.itemCount));
     return Badge(label: Text('$count'));
   }
 }

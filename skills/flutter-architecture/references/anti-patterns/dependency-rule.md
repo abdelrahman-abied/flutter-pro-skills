@@ -75,7 +75,7 @@ final class ApplyCoupon {
   ApplyCoupon(this._ref);
   final Ref _ref;
   Future<void> call(String code) async {
-    final cart = _ref.read(cartNotifierProvider); // domain reading UI state
+    final cart = _ref.read(cartProvider); // domain reading UI state
   }
 }
 ```

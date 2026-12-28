@@ -27,8 +27,9 @@ OUTDATED = [  # (pattern, what to write instead)
     (re.compile(r'\bTwoDimensionalDisplayFeature\b'), 'DisplayFeature'),
     (re.compile(r'\bSemanticsService\s*\.\s*announce\b'), 'SemanticsService.sendAnnouncement(view, message, textDirection)'),
     (re.compile(r'\bcontainsSemantics\b'), 'isSemantics'),
+    (re.compile(r'\b[a-z]\w*NotifierProvider\b'), "the name riverpod_generator 3 gives: class CartNotifier -> cartProvider"),
 ]
-OLD_API_RE = re.compile(r'\b(?:deprecated|older|removed|renamed|Riverpod 2)\b')
+OLD_API_RE = re.compile(r'\b(?:deprecated|older|removed|renamed|Riverpod 2|2\.x)\b')
 PATH_RE = re.compile(r'`((?:references|scripts|assets|tests)/[\w./-]+)`')
 
 errors, warnings = [], []

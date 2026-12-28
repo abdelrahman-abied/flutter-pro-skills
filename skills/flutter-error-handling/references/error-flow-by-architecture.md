@@ -135,7 +135,7 @@ class MovieView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     // One-time effect: the snackbar fires once per transition into the error state.
-    ref.listen<MovieState>(movieNotifierProvider, (previous, current) {
+    ref.listen<MovieState>(movieProvider, (previous, current) {
       if (current is MovieError && previous is! MovieError) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(failureText(l, current.failure))),
@@ -143,12 +143,12 @@ class MovieView extends ConsumerWidget {
       }
     });
 
-    final state = ref.watch(movieNotifierProvider);
+    final state = ref.watch(movieProvider);
     return switch (state) {
       MovieInitial() || MovieLoading() => const Center(child: CircularProgressIndicator()),
       MovieError(:final failure) => ErrorView(
           message: failureText(l, failure),
-          onRetry: ref.read(movieNotifierProvider.notifier).loadTrending,
+          onRetry: ref.read(movieProvider.notifier).loadTrending,
         ),
       MovieSuccess(:final movies) => MovieList(movies: movies),
     };

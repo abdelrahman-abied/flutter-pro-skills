@@ -145,10 +145,10 @@ class UsernameCheck extends _$UsernameCheck {
     _debounce = Timer(const Duration(milliseconds: 400), () async {
       try {
         final free = await ref.read(checkUsernameUseCaseProvider)(name);
-        if (seq != _seq) return;                     // a newer keystroke won
+        if (!ref.mounted || seq != _seq) return;     // the form closed, or a newer keystroke won
         state = free ? const UsernameFree() : const UsernameTaken();
       } on Failure {
-        if (seq == _seq) state = const UsernameUnknown();   // don't block the form on a flaky check
+        if (ref.mounted && seq == _seq) state = const UsernameUnknown();   // don't block the form on a flaky check
       }
     });
   }
@@ -173,6 +173,8 @@ TextFormField(
 ```
 
 Rules:
+- `ref.mounted` needs Riverpod 3. A Cubit checks `isClosed`, and a view model a
+  flag that its `dispose()` sets.
 - Debounce for 300–500 ms, and drop stale responses (a sequence number or a
   cancel token).
 - An "unknown" result (offline, timeout) must not block submission. The
@@ -192,11 +194,11 @@ never raw server text. Then show them on the fields.
 ```dart
 // data: map transport → domain (see flutter-error-handling for the full flow)
 on DioException catch (e) {
-  if (e.response?.statusCode == 422) {
-    final raw = (e.response!.data as Map)['errors'] as Map? ?? const {};
+  // a proxy may answer 422 with HTML or nothing, so match the shape instead of casting
+  if (e.response case Response(statusCode: 422, data: {'errors': final Map<Object?, Object?> raw})) {
     throw ValidationFailure({
       for (final MapEntry(:key, :value) in raw.entries)
-        if (SignUpField.fromApi(key as String) case final field?) field: FieldError.fromCode('$value'),
+        if (SignUpField.fromApi('$key') case final field?) field: FieldError.fromCode('$value'),
     });
   }
   rethrow;

@@ -200,7 +200,7 @@ and re-initialisation when the widget re-mounts.
 @override
 void initState() {
   super.initState();
-  ref.read(ordersNotifierProvider.notifier).load();
+  ref.read(ordersProvider.notifier).load();
 }
 ```
 

@@ -90,10 +90,9 @@ lib/app/
 └── routes/          # app_pages.dart, app_routes.dart
 ```
 
-Note for the checker: `app` is a composition-root path segment, so in a get_cli
-layout files such as `modules/<m>/controllers/*.dart` can be classified as
-composition root and skip the import rules (ARCH-007 would miss a controller
-importing `dio`). Read the controllers yourself (`detect.md` §7).
+Note for the checker: only files directly in `lib/app/` count as the composition
+root. `lib/app/modules/<m>/controllers|views|bindings/` are classified by their
+role folder, so the import rules apply to them (`detect.md` §7).
 
 ## 5. State, events and side effects
 
@@ -184,7 +183,7 @@ final class ProfileController extends GetxController {
     state.value = const ProfileLoading();
     state.value = switch (await _users.getMe()) {
       Ok(:final value) => ProfileLoaded(value),
-      Error(:final error) => ProfileFailed(error.toString()),
+      Error(:final error) => ProfileFailed(error), // the view words it
     };
   }
 }
@@ -205,8 +204,8 @@ class ProfileView extends GetView<ProfileController> {
         () => switch (controller.state.value) {
           ProfileLoading() => const Center(child: CircularProgressIndicator()),
           ProfileLoaded(:final user) => UserCard(user: user),
-          ProfileFailed(:final message) =>
-            ErrorView(message: message, onRetry: controller.load),
+          ProfileFailed(:final error) =>
+            ErrorView(message: failureText(context, error), onRetry: controller.load),
         },
       );
 }
@@ -225,7 +224,7 @@ final class CartController extends ChangeNotifier {
   Future<void> remove(String itemId) async {
     _state = switch (await _cart.remove(itemId)) {
       Ok(:final value) => CartLoaded(value),
-      Error(:final error) => CartFailed(error.toString()),
+      Error(:final error) => CartFailed(error), // the view words it
     };
     notifyListeners();
   }

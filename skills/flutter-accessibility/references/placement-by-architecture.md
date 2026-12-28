@@ -55,7 +55,7 @@ class CartEffectNotifier extends _$CartEffectNotifier {
 }
 
 // presentation/view/cart_view.dart
-ref.listen(cartEffectNotifierProvider, (_, effect) {
+ref.listen(cartEffectProvider, (_, effect) {
   if (effect case CartItemAdded(:final name)) {
     SemanticsService.sendAnnouncement(View.of(context), context.l10n.itemAdded(name), Directionality.of(context));
   }
