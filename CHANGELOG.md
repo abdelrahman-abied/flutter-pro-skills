@@ -5,7 +5,10 @@ All notable changes to this project are documented here. The project follows
 `SEC-0xx`, …) are part of the public contract: renaming or removing one is a
 breaking change.
 
-## [Unreleased]
+## [1.8.2] - 2026-12-28
+
+Corrections to the reference code, the checkers and `review.sh`, and shorter
+skill descriptions.
 
 ### Fixed
 
@@ -37,10 +40,10 @@ breaking change.
   passed without a review.
 - **Missed before, reported now:**
   - SEC-005: an HTTP logger under `if (!kDebugMode)`, or after an
-    `if (kDebugMode)` element in the same list, or behind a
-    remote-config flag such as `remoteConfig.enableLogs`. SEC-004, 006 and 011 use the
-    same guard logic, which also stops counting `config.loginEnabled` as a log
-    flag and `flavor == Flavor.prodEu` as a debug flavor;
+    `if (kDebugMode)` element in the same list, or behind a remote-config flag
+    such as `remoteConfig.enableLogs`. SEC-004, 006 and 011 use the same guard
+    logic, which also stops counting `config.loginEnabled` as a log flag and
+    `flavor == Flavor.prodEu` as a debug flavor;
   - SEC-006: a certificate callback that does something else before
     `return true;`;
   - DS-005: themes that use `brightness: .dark`;
@@ -59,6 +62,11 @@ breaking change.
 
 ### Changed
 
+- Every skill is versioned 1.8.2.
+- **An unknown flag isn't a debug guard (SEC-005).** `isDeveloperMode`,
+  `flavor == Flavor.beta` and `if (env case Env(isDebug: true))` around an HTTP
+  logger are reported now. Suppress them with a reason where the flag is really
+  off in release.
 - **Skill descriptions are about half as long** (18,624 to 9,857 characters for
   all 21). Agents keep them in context on every turn. They also stopped claiming
   ordinary edits, so a small change loads fewer skills.

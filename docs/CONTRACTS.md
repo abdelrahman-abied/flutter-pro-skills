@@ -1949,7 +1949,7 @@ views never call `FirebaseFirestore.instance`.
   heading. `tools/` is a maintainer folder: it isn't in the npm `files` list,
   so it isn't installed. ED-<slug> IDs don't depend on it.
 
-## 44. After v1.8.1 as built: corrections
+## 44. v1.8.2 as built: corrections
 
 - **`review.sh --findings-only` says what it couldn't check.** A checker or the
   analyzer that crashed, was skipped or gave no verdict is listed first, under

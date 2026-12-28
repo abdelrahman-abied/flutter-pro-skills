@@ -4,7 +4,7 @@ description: Find and fix Flutter jank and wasted work - rebuild scope per state
 license: MIT
 metadata:
   author: abdelrahman-abied
-  version: "1.8.1"
+  version: "1.8.2"
   suite: flutter-pro-skills
 ---
 

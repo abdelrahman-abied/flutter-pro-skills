@@ -4,7 +4,7 @@ description: Ship a Flutter app to Google Play and the App Store safely - flavor
 license: MIT
 metadata:
   author: abdelrahman-abied
-  version: "1.8.1"
+  version: "1.8.2"
   suite: flutter-pro-skills
 ---
 

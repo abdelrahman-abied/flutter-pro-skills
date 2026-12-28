@@ -4,7 +4,7 @@ description: Write and review Flutter code that talks to native code - MethodCha
 license: MIT
 metadata:
   author: abdelrahman-abied
-  version: "1.8.1"
+  version: "1.8.2"
   suite: flutter-pro-skills
 ---
 

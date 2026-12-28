@@ -4,7 +4,7 @@ description: Identify, judge and write Flutter app architecture - MVVM, MVN (Riv
 license: MIT
 metadata:
   author: abdelrahman-abied
-  version: "1.8.1"
+  version: "1.8.2"
   suite: flutter-pro-skills
 ---
 

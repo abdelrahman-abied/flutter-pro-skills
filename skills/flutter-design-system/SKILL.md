@@ -4,7 +4,7 @@ description: Build and review a Flutter design system, and build screens from a 
 license: MIT
 metadata:
   author: abdelrahman-abied
-  version: "1.8.1"
+  version: "1.8.2"
   suite: flutter-pro-skills
 ---
 
