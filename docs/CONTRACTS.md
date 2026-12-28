@@ -15,7 +15,7 @@ Repo: `flutter-pro-skills`. Author: Abdulrahman Obaid (`abdelrahman-abied`). Lic
 flutter-pro-skills/
 ├── README.md  LICENSE  NOTICE.md  AGENTS.md  install.sh  package.json  .gitignore
 ├── docs/CONTRACTS.md                     ← this file
-├── tests/run_all.sh  tests/validate_skills.py
+├── tests/run_all.sh  tests/validate_skills.py  tests/test_primary_constructors.py
 ├── tools/gen_effective_dart.py         regenerates effective-dart.md from dart.dev (not shipped)
 ├── .github/workflows/test.yml
 └── skills/
@@ -461,7 +461,8 @@ bash review.sh <project-root> [--diff <git-ref>] [--no-extra] [--no-arch] [--pro
   dependencies the profile needs, plus `lib/**`. **No `pub get` needed.**
   arch_check is static.
 - CI: `.github/workflows/test.yml` runs `tests/run_all.sh` on ubuntu-latest
-  and macos-latest.
+  and macos-latest, without Dart. Its `dart` job runs the parts that need Dart
+  (§45).
 
 ---
 
@@ -2003,3 +2004,36 @@ views never call `FirebaseFirestore.instance`.
   scaffold" section exclude static and local-only screens, features whose data
   stays on the device, additions to an existing feature, and setState/MVC apps.
   The script is unchanged.
+
+## 45. Unreleased: primary constructors, and Dart in CI
+
+- **How a class declares its constructor doesn't change a report.**
+  `class const V({super.key, required final int x}) extends StatelessWidget {`
+  (Dart 3.13) gets the findings, roles and profile of the classic form. A finding
+  on a field sits on the line that declares it, which is now in the header. Rule
+  IDs, severities and the JSON are unchanged.
+- **Three shared functions**, copied into each script that needs them, because a
+  skill can be installed alone:
+  - `primary_params(masked, i)` finds the parameter list after a class name;
+  - `plain_headers(masked)` blanks `const` and that list at the same length. Scan
+    its result for class headers, never `masked`: the `{` of named parameters
+    looks like the start of the body;
+  - `header_fields(header)` lists the `final`/`var` parameters. They are fields, so
+    a rule about fields reads them as well as the class body.
+- **`tests/test_primary_constructors.py`** (part of `run_all.sh`) rewrites the
+  fixtures of every checker, and `tests/fixtures/class_rules`, with primary
+  constructors, and fails when a report differs or when the copies of a shared
+  function do. A new checker goes into its `CHECKERS` list. A new rule that needs to
+  know the class needs a fixture with a constructor, in the skill or in
+  `class_rules`.
+- **`review.sh --diff`** passes the other changed files to the checkers too
+  (`--files` filters findings by path). Findings on `pubspec.yaml`, ARB files,
+  manifests and CI files were dropped before. ARCHITECTURE and ERROR HANDLING still
+  get Dart files only. When no Dart file changed, it still exits 0 with "No Dart
+  files in scope", and a `Not checked: …` line counts the other files.
+- **The `dart` job in CI** runs the `flutter-secure-defaults`,
+  `flutter-error-handling` and `dart-flutter-review` suites and the test above with
+  a Flutter SDK, and fails when a test is skipped for want of `dart` or dio.
+- **Riverpod examples use the names of riverpod_generator 3**
+  (`class CartNotifier` gives `cartProvider`). `validate_skills.py` rejects
+  `*NotifierProvider` unless the line or its neighbours say that it's the 2.x name.

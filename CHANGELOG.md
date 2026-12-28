@@ -5,6 +5,46 @@ All notable changes to this project are documented here. The project follows
 `SEC-0xx`, …) are part of the public contract: renaming or removing one is a
 breaking change.
 
+## [Unreleased]
+
+### Fixed
+
+- **The checkers read Dart primary constructors**
+  (`class const V({super.key, required final int x}) extends StatelessWidget {`,
+  Dart 3.13). They took the `{` of the named parameters for the class body, so
+  rules that need to know the class, its superclass or its fields stayed silent. In
+  a test that rewrote seven open-source apps and the fixtures this way, v1.8.2
+  missed about 180 findings: hard-coded strings (I18N-010), `ref.watch` without
+  `select` (PERF-008), unmapped errors (ERR-004), a router created in `build()`
+  (NAV-008) and others. Now both forms get the same report, in every checker and in
+  the review heuristics.
+  **Expect new findings** if your code uses the new syntax.
+- **PERF-001** no longer mistakes `List<T>` for a list of widgets when a later
+  parameter is a `List<Widget>`.
+- **`review.sh --diff <ref>` reports on changed files that aren't Dart:** an `.env`
+  in the assets of `pubspec.yaml` (SEC-009), a release build without `--obfuscate`
+  in a CI file (SEC-012), missing keys in an ARB file (I18N-001), manifests. It
+  dropped those findings. When no Dart file changed, it says which files weren't
+  checked.
+- **The scaffold finds a `Result` or `Failure`** declared with a primary constructor.
+- **Reference examples:**
+  - Riverpod providers have the names that riverpod_generator 3 gives them
+    (`cartProvider`, not `cartNotifierProvider`), in 12 files;
+  - the MVN and MVC examples keep the typed failure and let the view word it. They
+    stored `e.toString()`, which ERR-008 reports. The MVN notifier also checks
+    `ref.mounted`;
+  - the MVVM list is a `ListView.builder`, and a row goes only after its delete
+    succeeded;
+  - the async username check survives closing the form, and a 422 whose body isn't
+    the expected JSON no longer throws a `TypeError` (flutter-forms);
+  - mvc.md said that the import rules skip get_cli controllers. They don't.
+
+### Added
+
+- A test that rewrites every checker's fixtures with primary constructors and
+  compares the reports, and a CI job with Dart that runs the reference code and
+  `review.sh`. CI skipped those tests until now.
+
 ## [1.8.2] - 2026-12-28
 
 Corrections to the reference code, the checkers and `review.sh`, and shorter
