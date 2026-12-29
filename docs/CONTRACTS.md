@@ -2038,7 +2038,7 @@ views never call `FirebaseFirestore.instance`.
   (`class CartNotifier` gives `cartProvider`). `validate_skills.py` rejects
   `*NotifierProvider` unless the line or its neighbours say that it's the 2.x name.
 
-## 46. After v1.8.3: SEC-006 by name, SEC-012 to the end of the command
+## 46. v1.8.4 as built: SEC-006 by name, SEC-012 to the end of the command
 
 Rule IDs, severities and the JSON are unchanged.
 

@@ -4,7 +4,7 @@ description: Write and review Flutter navigation, secure by default and placed b
 license: MIT
 metadata:
   author: abdelrahman-abied
-  version: "1.8.3"
+  version: "1.8.4"
   suite: flutter-pro-skills
 ---
 

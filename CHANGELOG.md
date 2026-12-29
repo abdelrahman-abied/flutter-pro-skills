@@ -5,7 +5,10 @@ All notable changes to this project are documented here. The project follows
 `SEC-0xx`, …) are part of the public contract: renaming or removing one is a
 breaking change.
 
-## [Unreleased]
+## [1.8.4] - 2026-12-29
+
+Two security rules follow the code further: certificate callbacks passed by name, and
+build commands of any length.
 
 ### Added
 
@@ -25,6 +28,10 @@ breaking change.
 - **SEC-012 no longer takes `--obfuscate` or `--debug` from another command:** the next
   step, the other side of `&&`, or a flag that is commented out. Those release builds
   went unreported.
+
+### Changed
+
+- Every skill is versioned 1.8.4.
 
 ## [1.8.3] - 2026-12-28
 

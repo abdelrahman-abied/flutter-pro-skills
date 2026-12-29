@@ -4,7 +4,7 @@ description: Localize Flutter apps and review localization - gen-l10n, ARB files
 license: MIT
 metadata:
   author: abdelrahman-abied
-  version: "1.8.3"
+  version: "1.8.4"
   suite: flutter-pro-skills
 ---
 

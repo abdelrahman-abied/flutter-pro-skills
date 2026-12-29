@@ -4,7 +4,7 @@ description: Idiomatic Dart and Flutter code - Effective Dart, the official lint
 license: MIT
 metadata:
   author: abdelrahman-abied
-  version: "1.8.3"
+  version: "1.8.4"
   suite: flutter-pro-skills
 ---
 

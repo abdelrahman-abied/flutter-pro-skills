@@ -4,7 +4,7 @@ description: Flutter layouts that adapt to phones, tablets, foldables, desktop w
 license: MIT
 metadata:
   author: abdelrahman-abied
-  version: "1.8.3"
+  version: "1.8.4"
   suite: flutter-pro-skills
 ---
 
