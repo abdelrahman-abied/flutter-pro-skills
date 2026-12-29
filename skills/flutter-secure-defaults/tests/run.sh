@@ -206,6 +206,15 @@ python3 -I "$CHECK" "$FIX/suppressed" | grep -q '^  suppressed: 5 (see --json)$'
 # --- debug guards, certificate callbacks, HTTP PUT and header names: every line marked in the fixture, no other
 python3 -I "$CHECK" "$FIX/guards_and_names" --json > "$TMP/g.json"
 expect_marked "guards_and_names: exactly the marked lines (SEC-001, 002, 005, 006)" "$FIX/guards_and_names" "$TMP/g.json"
+T=lib/core/network/tear_offs.dart
+assert "SEC-006 a function passed by name: low only under a debug guard" "$TMP/g.json" \
+  "[f['line'] for f in d['findings'] if f['file'] == '$T' and f['severity'] == 'low'] == [61, 62, 63] and sev('$T', 39, 'SEC-006') == 'high'"
+assert "SEC-006 the note says where the function is" "$TMP/g.json" \
+  "'acceptEveryCertificate, which returns true (lib/core/network/certificate_rules.dart:3)' in at('$T', 56, 'SEC-006')[0]['note']"
+
+# --- SEC-012: which lines belong to a build command
+python3 -I "$HERE/build_commands.py" "$CHECK" || fail=1
+
 # a large file must not take quadratic time (this one took 31 s before every bracket was read only once)
 mkdir -p "$TMP/big/lib"; printf 'name: big\n' > "$TMP/big/pubspec.yaml"
 python3 -I - "$TMP/big/lib/big.dart" <<'PY'
@@ -248,6 +257,10 @@ python3 -I "$CHECK" "$FIX/clean" --profile nope >/dev/null 2>&1; rc=$?
 [ $rc = 2 ] && pass "exit 2 on unknown profile" || bad "exit 2 on unknown profile (got $rc)"
 python3 -I "$CHECK" >/dev/null 2>&1; rc=$?
 [ $rc = 2 ] && pass "exit 2 without arguments" || bad "exit 2 without arguments (got $rc)"
+mkdir -p "$TMP/unclosed/lib"; printf 'name: unclosed\n' > "$TMP/unclosed/pubspec.yaml"
+printf 'void f(c) {\n  c.badCertificateCallback = (_all' > "$TMP/unclosed/lib/a.dart"
+python3 -I "$CHECK" "$TMP/unclosed" --json > "$TMP/u.json" 2>/dev/null; rc=$?
+[ $rc = 0 ] && pass "a bracket that is never closed: exit 0" || bad "a bracket that is never closed: exit 0 (got $rc)"
 mkdir -p "$TMP/nolib"; printf 'name: nolib\n' > "$TMP/nolib/pubspec.yaml"
 python3 -I "$CHECK" "$TMP/nolib" --json > "$TMP/n.json"; rc=$?
 [ $rc = 0 ] && pass "no lib/: exit 0" || bad "no lib/: exit 0 (got $rc)"

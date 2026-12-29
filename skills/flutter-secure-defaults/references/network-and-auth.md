@@ -57,11 +57,12 @@ Dio buildApiClient({required AppConfig config, required TokenStorage tokens, req
   report them. Keep them in a debug flavor's config, not in production
   defaults.
 - **Never** `badCertificateCallback = (_, __, ___) => true`, `onBadCertificate`
-  returning `true`, or Dio's `validateCertificate: (…) => true` (SEC-006). It
-  turns HTTPS into "encrypted to whoever answers". For a debugging proxy
-  (Charles, mitmproxy), install its CA on the emulator or simulator. If you
-  truly need a dev-only escape hatch, put it under `if (kDebugMode)` so
-  release builds tree-shake it out. The checker grades that Low.
+  returning `true`, or Dio's `validateCertificate: (…) => true`, written in
+  place or as a function passed by name (SEC-006). It turns HTTPS into
+  "encrypted to whoever answers". For a debugging proxy (Charles, mitmproxy),
+  install its CA on the emulator or simulator. If you truly need a dev-only
+  escape hatch, put it under `if (kDebugMode)` so release builds tree-shake it
+  out. The checker grades that Low.
 
 ```dart
 // Bad: every certificate accepted, in every build

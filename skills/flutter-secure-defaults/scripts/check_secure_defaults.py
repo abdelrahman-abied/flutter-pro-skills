@@ -252,7 +252,8 @@ class SourceFile(object):
             self.pairs.update(self.braces)
             self.brace_opens = sorted(k for k, v in self.braces.items() if self.masked[k] == '{')
             self.string_starts = [s[0] for s in self.strings]
-            self.guards = self.boxes = None     # filled by debug_guarded and is_box
+            self.guards = self.boxes = None     # filled by guards_of and is_box
+            self.declared = {}                  # filled by declarations
 
     def line_of(self, pos):
         return bisect.bisect_right(self.line_starts, pos)
@@ -1001,11 +1002,123 @@ class Guards(object):
         return starts, flags
 
 
-def debug_guarded(sf, pos):
-    """True if the code at pos runs only outside release builds."""
+def guards_of(sf):
     if sf.guards is None:
         sf.guards = Guards(sf)
-    return sf.guards.guarded(pos)
+    return sf.guards
+
+
+def debug_guarded(sf, pos):
+    """True if the code at pos runs only outside release builds."""
+    return guards_of(sf).guarded(pos)
+
+
+# --------------------------------------------------------------------------- what a name passed as a callback refers to
+
+NOT_A_TYPE = re.compile(r'(?<![\w$])(?:return|await|else|in|is|as|case|throw|yield|new|when|set)$')
+BODY_NEXT = re.compile(r'\s*(?:async\b\s*)?(=>|\{)')
+HEADER_NEXT = re.compile(r'\s*(?::|(?:extends|with|implements)\b)')
+CONTROL_WORD = re.compile(r'(?<![\w$])(?:if|while|switch|assert)\s*$')
+
+
+def expression_end(sf, i):
+    m = sf.masked
+    while i < len(m) and m[i] not in ';,)]}':
+        i = sf.pairs.get(i, len(m)) + 1 if m[i] in '([{' else i + 1
+    return min(i, len(m))                       # past the end after a bracket that isn't closed
+
+
+def value_operands(sf, a):
+    """[(start, end)] of the values the expression at a can take: both branches of a ternary, both sides of `??`."""
+    m, out, start, i = sf.masked, [], a, a
+    closure = False                             # a closure takes the rest of the expression
+    while i < len(m) and m[i] not in ';,)]}' and not m.startswith('..', i):
+        if m[i] in '([{':
+            i = sf.pairs.get(i, len(m)) + 1
+            continue
+        two = m[i:i + 2]
+        closure = closure or two == '=>'
+        if not closure and (two == '??' or m[i] in '?:') and two not in ('?.', '?['):
+            if two == '??' or m[i] == ':':      # what stands before a `?` is the condition, not a value
+                out.append((start, i))
+            i += 2 if two == '??' else 1
+            start = i
+        else:
+            i += 2 if two in ('=>', '?.') else 1
+    spans = []
+    for s, e in out + [(start, min(i, len(m)))]:
+        while s < e and m[s].isspace():
+            s += 1
+        while e > s and m[e - 1].isspace():
+            e -= 1
+        if s < e and m[s] == '(' and sf.parens.get(s) == e - 1:
+            spans += value_operands(sf, s + 1)
+        elif s < e:
+            spans.append((s, e))
+    return spans
+
+
+def declarations(sf, name):
+    """[(kind, scope start, scope end, offset)] of what the file declares as `name`. The kind is 'function' (offset of
+    its parameters), 'getter' or 'value' (offset of the expression), or 'unknown': a parameter, or a field without a value."""
+    if name in sf.declared:
+        return sf.declared[name]
+    out, m, guards = sf.declared.setdefault(name, []), sf.masked, guards_of(sf)
+
+    def after_type(before, k):
+        if before.endswith(')'):                # `bool Function(X509Certificate, String, int) name`
+            return bool(re.search(r'\bFunction\s*$', guards.text_before(sf.parens.get(k, 0))[0]))
+        return bool(re.search(r'(?:[\w$]|(?<![=\s])>|(?<=[\w$>)])\?)$', before)) and not NOT_A_TYPE.search(before)
+
+    for n in re.finditer(r'(?<![\w$])%s(?![\w$])' % re.escape(name), m):
+        before, k = guards.text_before(n.start())
+        nxt = SPACES.match(m, n.end()).end()
+        typed = after_type(before, k)
+        o = guards.enclosing(n.start())
+        p = o
+        if o >= 0 and m[o] in '{[' and re.search(r'[(,]$', guards.text_before(o)[0]):
+            p = guards.enclosing(o)             # the group of named or optional parameters
+        if p >= 0 and m[p] == '(':
+            close = sf.parens.get(p)
+            named = typed or re.search(r'(?:[(,{\[]|\b(?:this|super)\s*\.)$', before)
+            if close is None or not named or m[nxt:nxt + 1] not in tuple(',)}]=(') or \
+                    CONTROL_WORD.search(guards.text_before(p)[0]):
+                continue
+            body = BODY_NEXT.match(m, close + 1)
+            if body and body.group(1) == '=>':
+                out.append(('unknown', close, expression_end(sf, body.end()), n.start()))
+            elif body or HEADER_NEXT.match(m, close + 1):
+                k = close + 1
+                while k < len(m) and m[k] not in '{;':
+                    k = sf.pairs.get(k, k) + 1 if m[k] in '([' else k + 1
+                if m[k:k + 1] == '{':
+                    out.append(('unknown', close, sf.braces.get(k, len(m)), n.start()))
+            continue
+        scope = (o, guards.end[o] if o >= 0 else len(m))
+        if re.search(r'(?<![\w$])get$', before):
+            arrow = re.compile(r'=>\s*').match(m, nxt)
+            out.append(('getter' if arrow else 'unknown',) + scope + (arrow.end() if arrow else nxt,))
+        elif m[nxt:nxt + 1] == '(' and not before.endswith('.') and not NOT_A_TYPE.search(before):
+            if nxt in sf.parens and BODY_NEXT.match(m, sf.parens[nxt] + 1):
+                out.append(('function',) + scope + (nxt,))
+        elif typed and m[nxt:nxt + 1] == ';':
+            out.append(('unknown',) + scope + (nxt,))
+        elif typed and re.match(r'=(?![=>])', m[nxt:nxt + 2]):
+            fixed = re.search(r'(?<![\w$])(?:final|const)(?![\w$])[^;{}=]*$', m[max(0, n.start() - 200):n.start()])
+            again = len(re.findall(r'(?<![\w$])%s\s*(?:\?\?)?=(?![=>])' % re.escape(name), m)) > 1
+            kind = 'value' if fixed or not again else 'unknown'
+            out.append((kind,) + scope + (SPACES.match(m, nxt + 1).end(),))
+    return out
+
+
+def class_body(sf, name):
+    """Offset of the `{` of the class, mixin, enum or extension `name` in the file, or None."""
+    h = re.search(r'\b(?:class|mixin|enum|extension)\s+(?:type\s+)?(?:const\s+)?%s(?![\w$])' % re.escape(name), sf.masked)
+    if not h:
+        return None
+    params = primary_params(sf.masked, h.end())
+    b = re.compile(r'[^{;]*(\{)').match(sf.masked, params[2] if params else h.end())
+    return b.start(1) if b else None
 
 
 def call_args(sf, open_paren):
@@ -1226,9 +1339,10 @@ HTTP_LOGGERS = ('LogInterceptor', 'PrettyDioLogger', 'TalkerDioLogger', 'Awesome
                 'CurlLoggerDioInterceptor', 'ChuckerDioInterceptor', 'AliceDioAdapter', 'DioLoggingInterceptor',
                 'RequestsInspectorInterceptor')
 HTTP_LOGGER_RE = re.compile(r'(?<![\w.])(?:const\s+|new\s+)?(' + '|'.join(HTTP_LOGGERS) + r')\s*\(|\b(\w*alice\w*)\s*\.\s*getDioInterceptor\s*\(', re.I)
-CERT_RE = re.compile(r'\b(badCertificateCallback|onBadCertificate|validateCertificate)\s*[:=]\s*'
-                     r'(?:[^;(){}=]{1,120}[?:]\s*)?'         # kDebugMode ? null : (cert, host, port) => true
-                     r'(?:\(\s*(?=\())?(?P<callback>\([^()]*\)|\w+)\s*(?:=>\s*true\b|(?P<body>\{))')
+CERT_RE = re.compile(r'\b(badCertificateCallback|onBadCertificate|validateCertificate)\s*(?::|=(?!=))\s*')
+CLOSURE_RE = re.compile(r'(?:\([^()]*\)|\w+)\s*(?:=>|(?=\{))\s*')
+TEAR_OFF_RE = re.compile(r'(?:[\w$]+\s*\.\s*)*[A-Za-z_$][\w$]*\s*!?\s*$')
+ACCEPT_ALL_NAMES = {'allowBadCertificates'}     # package:grpc, "DO NOT USE IN PRODUCTION"
 JS_ON_RE = re.compile(r'\bJava[sS]criptMode\s*\.\s*unrestricted\b|\bjavaScriptEnabled\s*:\s*true\b|(?<![\w.])InAppWebView\s*\(')
 JS_OFF_RE = re.compile(r'\bjavaScriptEnabled\s*:\s*false\b')
 NAV_GUARD_RE = re.compile(r'\bonNavigationRequest\s*:|\bshouldOverrideUrlLoading\s*:|\bnavigationDelegate\s*:')
@@ -1551,16 +1665,85 @@ class Checker(object):
         return bool(re.search(r'(?:^|[;}])\s*return\s+true\s*;\s*$', body)) and \
             all(value.strip() == 'true' for value, _throw in exits)
 
+    def callback_targets(self, sf, pos, names):
+        """[(file, kind, offset)] of the declarations that `_acceptAll`, `this.acceptAll`, `Certs.acceptAll` or
+        `certs.acceptAll` (an import prefix) at pos can refer to. Empty when the project doesn't show it."""
+        name, owner = names[-1], names[-2] if len(names) > 1 else None
+        if owner == 'this':
+            classes = re.findall(r'\b(?:class|mixin|enum|extension)\s+(?:const\s+)?([\w$]+)', sf.masked)
+            bodies = {class_body(sf, c) for c in classes}
+            around = [o for o in sf.enclosing_braces(pos) if o in bodies]
+            return [(sf, d[0], d[3]) for d in declarations(sf, name) if around and d[1] == around[0]]
+        if owner:
+            for f in [sf] + self.files:
+                o = class_body(f, owner)
+                if o is not None:
+                    return [(f, d[0], d[3]) for d in declarations(f, name) if d[1] == o]
+            if not re.search(r'\bas\s+%s\s*(?:show\b|hide\b|;)' % re.escape(owner), sf.masked):
+                return []                       # a member of an object
+        else:
+            seen = [d for d in declarations(sf, name) if d[1] < pos < d[2]]
+            if seen:
+                near = min(seen, key=lambda d: d[2] - d[1])
+                return [(sf, near[0], near[3])]
+        part = re.compile(r'^\s*part\b', re.M)
+        return [(f, d[0], d[3]) for f in self.files if f is not sf and name in f.masked and
+                (not name.startswith('_') or part.search(f.masked) and part.search(sf.masked))
+                for d in declarations(f, name) if d[1] < 0]
+
+    def accept_all_values(self, sf, a, level=0):
+        """[(guarded, name, where)] for the values the expression at a can take that accept every certificate: closures,
+        and functions passed by name."""
+        out = []
+        for s, e in value_operands(sf, a):
+            guarded = debug_guarded(sf, s)
+            closure = CLOSURE_RE.match(sf.masked, s, e)
+            if closure:
+                if self.returns_true(sf, closure.end()):
+                    out.append((guarded, None, None))
+                continue
+            if not TEAR_OFF_RE.match(sf.masked, s, e) or level > 4:
+                continue
+            names = re.findall(r'[\w$]+', sf.masked[s:e])
+            if names[-1] in ('null', 'true', 'false'):
+                continue
+            targets, hits = self.callback_targets(sf, s, names), []
+            for f, kind, at in targets:
+                if kind == 'function':
+                    b = BODY_NEXT.match(f.masked, f.parens[at] + 1)
+                    ok = self.returns_true(f, b.start(1) if b.group(1) == '{' else SPACES.match(f.masked, b.end()).end())
+                    hits.append(guarded if ok else None)
+                elif kind in ('getter', 'value'):
+                    inner = self.accept_all_values(f, at, level + 1)
+                    hits.append(guarded or all(g for g, _name, _where in inner) if inner else None)
+            if hits and len(hits) == len(targets) and None not in hits:     # several files can declare the name
+                f, _kind, at = targets[0]
+                out.append((all(hits), '.'.join(names), '%s:%d' % (f.rel, f.line_of(at))))
+            elif not targets and names[-1] in ACCEPT_ALL_NAMES:
+                out.append((guarded, '.'.join(names), 'package:grpc'))
+        return out
+
+    def returns_true(self, sf, i):
+        """True if the function whose `{` or arrow expression is at i returns true whatever it gets."""
+        if sf.masked[i:i + 1] == '{':
+            return self.accepts_everything(sf, i)
+        return bool(re.compile(r'true\b').match(sf.masked, i))
+
     def check_cert(self, sf):
         for m in CERT_RE.finditer(sf.masked):
-            if m.group('body') and not self.accepts_everything(sf, m.start('body')):
+            found = sorted(self.accept_all_values(sf, m.end()), key=lambda v: v[0])     # the unguarded one first
+            if not found:
                 continue
+            guarded, name, where = found[0]
+            what = '%s returns true' % m.group(1) if not name else \
+                '%s is %s, which returns true (%s)' % (m.group(1), name, where)
             line = sf.line_of(m.start())
-            if debug_guarded(sf, m.start('callback')):
-                self.add('SEC-006', sf, line, 'low', 'debug-only guard; prefer trusting a dev CA on the emulator. scan.sh: NET-ACCEPT-ALL')
+            if guarded:
+                self.add('SEC-006', sf, line, 'low', '%sdebug-only guard; prefer trusting a dev CA on the emulator. '
+                         'scan.sh: NET-ACCEPT-ALL' % (what + '; ' if name else ''))
             else:
-                self.add('SEC-006', sf, line, None, '%s returns true. Overlaps scan.sh NET-ACCEPT-ALL (arrow form only); '
-                         'this also matches block bodies, onBadCertificate and Dio validateCertificate' % m.group(1))
+                self.add('SEC-006', sf, line, None, '%s. Overlaps scan.sh NET-ACCEPT-ALL (arrow form only); this also matches '
+                         'block bodies, functions passed by name, onBadCertificate and Dio validateCertificate' % what)
 
     # SEC-007 ---------------------------------------------------------------
     def check_webview(self, sf):
@@ -1809,27 +1992,93 @@ class Checker(object):
         for rel, tf in sorted(self.texts.items()):
             if rel == 'pubspec.yaml':
                 continue
-            lines = tf.lines
-            for i, text in enumerate(lines):
-                code = re.sub(r'(^|\s)#.*$', '', text)
-                bm = re.search(r'\bflutter\s+build\s+(apk|appbundle|aab|ipa|ios|macos)\b', code)
-                if not bm:
+            for i, text in enumerate(tf.lines):
+                if not BUILD_RE.search(text):
                     continue
-                joined = code
-                j = i
-                while joined.rstrip().endswith('\\') and j + 1 < len(lines):
-                    j += 1
-                    joined += ' ' + lines[j]
-                for k in range(j + 1, min(j + 4, len(lines))):
-                    nxt = lines[k].strip()
-                    if nxt.startswith('--') or nxt.startswith('- --'):
-                        joined += ' ' + nxt
-                if re.search(r'--debug\b|--profile\b|--simulator\b|--config-only\b', joined):
-                    continue
-                if '--obfuscate' in joined:
-                    continue
-                self.add('SEC-012', tf, i + 1, None, 'flutter build %s without --obfuscate --split-debug-info=<dir>; keep the '
-                         'symbols as a private CI artifact. Depth: flutter-security-audit L1.1/L7.2' % bm.group(1))
+                joined = build_command(tf.lines, i, rel.endswith(('.yml', '.yaml')))
+                own = len(BUILD_RE.findall(shell_code(text)))       # the ones that start on later lines have their turn
+                for bm in list(BUILD_RE.finditer(joined))[:own]:
+                    command = COMMAND_RE.match(joined, bm.end()).group(0)
+                    if re.search(r'--(?:debug|profile|simulator|config-only|obfuscate)\b', command):
+                        continue
+                    self.add('SEC-012', tf, i + 1, None, 'flutter build %s without --obfuscate --split-debug-info=<dir>; keep the '
+                             'symbols as a private CI artifact. Depth: flutter-security-audit L1.1/L7.2' % bm.group(1))
+
+
+BUILD_RE = re.compile(r'\bflutter\s+build\s+(apk|appbundle|aab|ipa|ios|macos)\b')
+# Up to the next `&&`, `||`, `|` or `;` that isn't inside `$(git rev-list HEAD | wc -l)`, `${{ a || b }}` or quotes.
+COMMAND_RE = re.compile(r"""(?:\$\{\{.*?\}\}|\$\{[^{}]*\}|\$\((?:[^()]|\([^()]*\))*\)|`[^`]*`|"[^"]*"|'[^']*'|&(?!&)|[^;&|])*""", re.S)
+FLAG_LINE_RE = re.compile(r'(?:-\s+)?["\x27]?(?:--[A-Za-z]|-[A-Za-z]\b)')
+ARGS_KEY_RE = re.compile(r'[\w-]*(?:arg|flag|option|param)[\w-]*\s*:(?:\s+(.*))?$', re.I)
+YAML_KEY_RE = re.compile(r'\s*(?:-\s+)*(?=[\w."\x27-]+\s*:(?:\s|$))')
+YAML_VALUE_RE = re.compile(r'[\w."\x27-]+\s*:\s+(?![|>])\S')
+YAML_ITEM_RE = re.compile(r'\s*(?:-\s+)+')
+
+
+def shell_code(line):
+    return re.sub(r'(^|\s)#.*$', '', line)
+
+
+def indent_of(line):
+    return len(line) - len(line.lstrip())
+
+
+def folded_from(lines, i):
+    """The indent that the lines after i must exceed to belong to the YAML value that line i is part of, when YAML joins
+    them into one command: a folded block (`run: >`) or a plain value. None in a literal block (`run: |`)."""
+    key = YAML_KEY_RE.match(lines[i])
+    if key and YAML_VALUE_RE.match(lines[i], key.end()):
+        return key.end()
+    level = indent_of(lines[i])
+    for k in range(i - 1, -1, -1):
+        text = shell_code(lines[k]).rstrip()
+        if not text or indent_of(text) >= level:
+            continue
+        level = indent_of(text)
+        block = re.search(r'(?::|^\s*-|\s-)\s+([|>])[-+\d]*$', text)
+        head = YAML_KEY_RE.match(text)
+        if block or head and text.endswith(':'):
+            if block and block.group(1) == '|':
+                return None
+            if not block and lines[i].lstrip().startswith('- '):
+                break                           # an item of the list under `script:`
+            return head.end() if head else level
+    item = YAML_ITEM_RE.match(lines[i])
+    return item.group(0).rindex('-') if item else None
+
+
+def build_command(lines, i, yaml):
+    """The command on line i with all the lines it goes on to: after a `\\`, in a folded YAML value, and flags on lines of
+    their own (`- --obfuscate`, or a list under `args:`), however many there are."""
+    joined, j = shell_code(lines[i]), i
+    piece = joined
+    while piece.rstrip().endswith('\\') and j + 1 < len(lines):
+        j += 1
+        piece = shell_code(lines[j])
+        joined += ' ' + piece
+    folded = folded_from(lines, i) if yaml else None
+    flags_at = None                             # the indent of the list of flags we are in: `- --flavor`, `- prod`
+    for k in range(j + 1, len(lines)):
+        text = shell_code(lines[k])
+        if BUILD_RE.search(text):
+            break                               # the flags from here on are another command's
+        nxt, level = text.strip(), indent_of(text)
+        if not nxt:
+            if not lines[k].strip():
+                folded = None                   # a blank line ends the line of a folded block
+            continue
+        args = ARGS_KEY_RE.match(nxt) if yaml else None
+        if folded is not None and level > folded:
+            joined += ' ' + nxt
+        elif FLAG_LINE_RE.match(nxt) or flags_at == level and re.match(r'-\s+[^\s:]+$', nxt):
+            joined += ' ' + re.sub(r'^-\s+', '', nxt)
+            flags_at = level if nxt.startswith('- ') else None
+        elif args:
+            joined += ' ' + re.sub(r'^[|>][-+\d]*$', '', args.group(1) or '')
+            folded = level
+        else:
+            break
+    return joined
 
 
 def jwt_role(tok):

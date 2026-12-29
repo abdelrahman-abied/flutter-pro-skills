@@ -5,6 +5,27 @@ All notable changes to this project are documented here. The project follows
 `SEC-0xx`, …) are part of the public contract: renaming or removing one is a
 breaking change.
 
+## [Unreleased]
+
+### Added
+
+- **SEC-006 follows a callback passed by name:**
+  `client.badCertificateCallback = _acceptAll`, `Certs.acceptAll`, a getter or a
+  variable, declared in the same file or another one, and grpc's
+  `allowBadCertificates`. It read only closures written in place. The note says
+  where the function is. A condition with a call (`isDev() ? … : null`) no longer
+  hides the closure after it. **Expect new findings** (High, or Low under a debug
+  guard).
+
+### Fixed
+
+- **SEC-012 reads the whole build command.** It looked at no more than three lines of
+  flags, so a folded `run: >` or an `args:` list with `--obfuscate` further down was
+  reported by mistake.
+- **SEC-012 no longer takes `--obfuscate` or `--debug` from another command:** the next
+  step, the other side of `&&`, or a flag that is commented out. Those release builds
+  went unreported.
+
 ## [1.8.3] - 2026-12-28
 
 The checkers read Dart primary constructors, and CI runs the tests that need Dart.

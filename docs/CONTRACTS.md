@@ -2037,3 +2037,21 @@ views never call `FirebaseFirestore.instance`.
 - **Riverpod examples use the names of riverpod_generator 3**
   (`class CartNotifier` gives `cartProvider`). `validate_skills.py` rejects
   `*NotifierProvider` unless the line or its neighbours say that it's the 2.x name.
+
+## 46. After v1.8.3: SEC-006 by name, SEC-012 to the end of the command
+
+Rule IDs, severities and the JSON are unchanged.
+
+- **SEC-006 resolves a name** the way Dart does: the nearest declaration around the
+  callback, then the file, then the other files of the project. A parameter, or a field
+  without a value, hides a function of the same name. When the project doesn't show what
+  the callback returns, nothing is reported. When several files declare the name, all of
+  them have to accept every certificate.
+- **The finding is on the line that sets the callback**, not on the function, and its
+  note has the function's `file:line`. A `sec-ignore` goes on that line too. So
+  `review.sh --diff` reports it when the file that sets the callback changed.
+- **SEC-012 reads a command to its end** and no further. A line belongs to it after a
+  `\`, in the same folded or plain YAML value, or when it holds only flags. The command
+  ends at `&&`, `||`, `|` or `;`, and at the next `flutter build`.
+- `tests/build_commands.py` in `flutter-secure-defaults` holds one case per way to write
+  a build command. A new form gets a case there.

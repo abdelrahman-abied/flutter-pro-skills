@@ -95,7 +95,7 @@ names the scan.sh check.
 | scan.sh check | This checker | Difference |
 |---|---|---|
 | `STO-TOKEN-PREFS` | SEC-001 | adds Hive, GetStorage, generic `.put` stores, drift and sqflite columns, and key constants (`_tokenKey`, `Keys.accessToken`); skips `refresh` timestamps (`last_refresh_time`) |
-| `NET-ACCEPT-ALL` | SEC-006 | adds block bodies that end in `return true;`, `onBadCertificate`, Dio `validateCertificate`; grades debug-only guards Low |
+| `NET-ACCEPT-ALL` | SEC-006 | adds block bodies that end in `return true;`, functions passed by name, `onBadCertificate`, Dio `validateCertificate`; grades debug-only guards Low |
 | `PRV-LOG-LEAK` | SEC-004 | needs a secret-named *expression*, not a substring (scan.sh matches `pin` in "Skipping"/"Ping" and `token` in prose); adds `log.x(…)`, Talker and `logging` loggers, analytics and crash-report calls (High); leaves form-field values to FORM-004 |
 | `SEC-HARDCODED`, `SEC-CLOUDKEY` | SEC-008 | masks values (scan.sh prints the line as-is); more vendor formats; grades a Firebase `apiKey` and an anon JWT as Info (public by design) instead of Critical; decodes JWT roles (`service_role` is High) |
 | `WEB-JS-CHANNEL` | SEC-007 | reports JavaScript **without a navigation guard**, not every JS use; a JS channel raises it to High; flutter_inappwebview's default-on JS and dead `shouldOverrideUrlLoading` |
@@ -294,7 +294,9 @@ switched on in production, and a null default that means "not production"
 **High** (Low under a debug guard) · detect: script
 (`badCertificateCallback`, `onBadCertificate`, `validateCertificate`
 assigned `(…) => true`, or a body that ends in `return true;` with no other
-result, whatever it logs first)
+result, whatever it logs first; also a function, getter or variable passed by
+name, `_acceptAll`, `Certs.acceptAll` or grpc's `allowBadCertificates`, when
+the project declares it that way, in this file or another)
 
 **Why.** Any certificate is accepted, so any proxy or attacker on the path
 reads and changes all traffic, tokens included. This is the most common way
@@ -303,11 +305,14 @@ HTTPS gets switched off "temporarily" and shipped.
 ```dart
 // Bad
 client.badCertificateCallback = (cert, host, port) => true;
+client.badCertificateCallback = _acceptAll; // bool _acceptAll(…) => true;
 // Good: delete it; for a dev proxy, trust its CA on the emulator
 ```
 
 **False positives.** None in release code. A callback that checks the host
-or fingerprint isn't reported.
+or fingerprint isn't reported. **Not seen:** a callback that comes from a
+parameter, a field of another object, a superclass or a call
+(`buildCallback()`). Read those.
 
 ## SEC-007 webview-js-without-navigation-guard
 
@@ -437,9 +442,11 @@ Suppress with the reason.
 ## SEC-012 release-build-unobfuscated
 
 **Low** · detect: script over CI and build files (`flutter build
-apk|appbundle|aab|ipa|ios|macos`, including `\` continuations and argument
-lines that follow, skipping `--debug`, `--profile`, `--simulator` and
-`--config-only`)
+apk|appbundle|aab|ipa|ios|macos`, skipping `--debug`, `--profile`,
+`--simulator` and `--config-only`). A command is read to its end, however many
+lines it has: `\` continuations, a folded YAML value (`run: >`), a list of
+flags or an `args:` key after it. Flags after `&&`, `||`, `|` or `;`, or in the
+next step, belong to another command.
 
 **Why.** `--obfuscate --split-debug-info=<dir>` is the expected release
 default. It raises reverse-engineering cost, and the split symbols keep crash
